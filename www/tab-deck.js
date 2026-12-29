@@ -1,0 +1,835 @@
+/* 🃏 엘레멘트 포켓 — tab-deck.js
+ * 20장 덱 편집 (Deck Builder)
+ * Exposes: window.GameTabs.deck = { render(container) }
+ *
+ * Features:
+ *  - Header: XX / 20장 counter, basic monster check, energy type selector, 자동 완성 / 저장 / 비우기
+ *  - Current deck preview strip (tap a card to remove 1 copy)
+ *  - Owned card picker grid with kind filter (전체/몬스터/트레이너스) + element filter (전체 + emojis)
+ *  - In-deck / max copy counter per card (1 / 2), owned badge
+ *  - Save button + auto-save whenever the deck becomes a valid 20-card deck, with toast feedback
+ */
+(function () {
+  'use strict';
+
+  var GameTabs = (window.GameTabs = window.GameTabs || {});
+  var STYLE_ID = 'dck-style';
+
+  /* ======================================================================
+   *  Helpers
+   * ====================================================================== */
+  function cfg() { return window.GAME_CONFIG || {}; }
+  function elements() { return cfg().ELEMENTS || {}; }
+  function rarities() { return cfg().RARITIES || {}; }
+  function deckSize() { return Number(cfg().DECK_SIZE) || 20; }
+  function maxCopies() { return Number(cfg().MAX_COPIES) || 2; }
+  function allCards() { return Array.isArray(window.CARDS) ? window.CARDS : []; }
+  function num(v, d) { var n = Number(v); return isFinite(n) ? n : (d || 0); }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      if (c === '&') return '&amp;';
+      if (c === '<') return '&lt;';
+      if (c === '>') return '&gt;';
+      if (c === '"') return '&quot;';
+      return '&#39;';
+    });
+  }
+  function audio(name) {
+    try { if (window.GameAudio && typeof window.GameAudio.play === 'function') window.GameAudio.play(name); } catch (e) {}
+  }
+  function toast(msg) {
+    try { if (window.GameUI && typeof window.GameUI.toast === 'function') { window.GameUI.toast(msg); return; } } catch (e) {}
+  }
+  function switchTab(name) {
+    try { if (window.GameUI && typeof window.GameUI.switchTab === 'function') window.GameUI.switchTab(name); } catch (e) {}
+  }
+  function refreshHeader() {
+    try { if (window.GameUI && typeof window.GameUI.refreshHeader === 'function') window.GameUI.refreshHeader(); } catch (e) {}
+  }
+
+  var EL_FALLBACK = {
+    fire: { name: '불', emoji: '불', color: '#f97316' },
+    water: { name: '물', emoji: '물', color: '#38bdf8' },
+    grass: { name: '풀', emoji: '풀', color: '#4ade80' },
+    lightning: { name: '번개', emoji: 'E', color: '#facc15' },
+    colorless: { name: '무색', emoji: '', color: '#cbd5e1' }
+  };
+  function elInfo(id) {
+    var e = elements()[id] || {};
+    var fb = EL_FALLBACK[id] || { name: id || '무색', emoji: '', color: '#cbd5e1' };
+    return { id: id, name: e.name || fb.name, emoji: e.emoji || fb.emoji, color: e.color || fb.color };
+  }
+  function elEmoji(id) { return elInfo(id).emoji; }
+  function elColor(id) { return elInfo(id).color; }
+
+  var ENERGY_ELEMENTS = ['fire', 'water', 'grass', 'lightning', 'dark', 'psychic'];
+
+  function artHTML(card) {
+    if (window.CardArt && typeof window.CardArt.renderArtwork === 'function') {
+      try {
+        var html = window.CardArt.renderArtwork(card);
+        if (html && typeof html === 'string') return html;
+      } catch (e) {}
+    }
+    return '<span class="dck-art-fb">' + elEmoji(card && card.element) + '</span>';
+  }
+
+  function cardById(id) {
+    if (id == null) return null;
+    var GS = window.GameState;
+    if (GS && typeof GS.getCardById === 'function') {
+      try { var c = GS.getCardById(id); if (c) return c; } catch (e) {}
+    }
+    var list = allCards();
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    return null;
+  }
+  function ownedCount(id) {
+    try {
+      if (window.GameState && typeof window.GameState.getCount === 'function') return num(window.GameState.getCount(id), 0);
+    } catch (e) {}
+    return 0;
+  }
+  function cardLevel(id) {
+    try {
+      if (window.GameState && typeof window.GameState.getLevel === 'function') return num(window.GameState.getLevel(id), 1);
+    } catch (e) {}
+    return 1;
+  }
+
+  function kindOf(card) {
+    if (!card) return 'unknown';
+    var k = String(card.kind || '').toLowerCase();
+    if (k === 'item') return 'item';
+    if (k === 'supporter') return 'supporter';
+    if (k === 'trainer') return 'item';
+    if (k === 'monster') return 'monster';
+    if (Array.isArray(card.attacks) && card.attacks.length) return 'monster';
+    if (card.hp && !card.effectText) return 'monster';
+    return 'item';
+  }
+  function isMonsterCard(card) { return !!card && kindOf(card) === 'monster'; }
+  function stageOf(card) {
+    if (!card) return 0;
+    if (card.evolvesFrom) return 1;
+    var s = card.stage;
+    if (typeof s === 'number') return s;
+    var str = String(s == null ? '' : s).toLowerCase();
+    if (!str) return 0;
+    if (str === '1' || str === '2') return str === '1' ? 1 : 2;
+    if (str.indexOf('stage1') >= 0 || str.indexOf('stage 1') >= 0 || str.indexOf('1진화') >= 0 || str.indexOf('1단계') >= 0) return 1;
+    if (str.indexOf('stage2') >= 0 || str.indexOf('stage 2') >= 0 || str.indexOf('2진화') >= 0) return 2;
+    return 0;
+  }
+  function isBasicCard(card) { return isMonsterCard(card) && stageOf(card) === 0; }
+
+  function stageLabel(card) {
+    if (!isMonsterCard(card)) return kindOf(card) === 'supporter' ? '서포터' : '아이템';
+    var st = stageOf(card);
+    if (st >= 2) return '2진화';
+    if (st === 1) return '1진화';
+    return '기본';
+  }
+  function rarityColor(card) {
+    var r = rarities()[card && card.rarity];
+    return (r && r.color) || '#94a3b8';
+  }
+  function rarityLabel(card) {
+    return String((card && card.rarity) || 'C');
+  }
+
+  var RARITY_RANK = { C: 1, R: 2, SR: 3, UR: 4 };
+  var EL_ORDER = { fire: 0, water: 1, grass: 2, lightning: 3, colorless: 4 };
+
+  function sortCards(list) {
+    return list.slice().sort(function (a, b) {
+      var ka = isMonsterCard(a) ? 0 : 1, kb = isMonsterCard(b) ? 0 : 1;
+      if (ka !== kb) return ka - kb;
+      if (ka === 0) {
+        var sa = stageOf(a), sb = stageOf(b);
+        if (sa !== sb) return sa - sb;
+      }
+      var ra = RARITY_RANK[a.rarity] || 0, rb = RARITY_RANK[b.rarity] || 0;
+      if (ra !== rb) return rb - ra;
+      var ea = EL_ORDER[a.element] != null ? EL_ORDER[a.element] : 9;
+      var eb = EL_ORDER[b.element] != null ? EL_ORDER[b.element] : 9;
+      if (ea !== eb) return ea - eb;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+    });
+  }
+
+  function dominantEnergy(cards) {
+    var counts = {}, best = null, n = 0;
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      if (!c || !isMonsterCard(c) || !c.element || c.element === 'colorless') continue;
+      counts[c.element] = (counts[c.element] || 0) + 1;
+    }
+    for (var k in counts) if (counts[k] > n) { n = counts[k]; best = k; }
+    return best;
+  }
+
+  function getStoredEnergy() {
+    try {
+      if (window.GameState && typeof window.GameState.getEnergyType === 'function') {
+        var e = window.GameState.getEnergyType();
+        if (ENERGY_ELEMENTS.indexOf(e) >= 0) return e;
+      }
+    } catch (err) {}
+    return null;
+  }
+  function persistEnergy(el) {
+    try {
+      if (window.GameState && typeof window.GameState.setEnergyType === 'function') window.GameState.setEnergyType(el);
+    } catch (e) {}
+  }
+
+  /* ======================================================================
+   *  Module state
+   * ====================================================================== */
+  var D = {
+    root: null,
+    container: null,
+    deckIds: [],
+    savedIds: [],
+    filterKind: 'all',   // all | monster | trainer
+    filterEl: 'all',     // all | fire | water | grass | lightning | colorless
+    energy: 'fire'
+  };
+
+  /* ======================================================================
+   *  Deck validation / composition
+   * ====================================================================== */
+  function validate(ids) {
+    var size = deckSize();
+    var maxC = maxCopies();
+    var counts = {};
+    var basics = 0;
+    var overCopyName = null, unownedName = null;
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      counts[id] = (counts[id] || 0) + 1;
+      var c = cardById(id);
+      if (c && isBasicCard(c)) basics++;
+    }
+    for (var k in counts) {
+      var card = cardById(k);
+      var nm = card ? card.name : k;
+      if (counts[k] > maxC && overCopyName == null) overCopyName = nm;
+      var owned = ownedCount(k);
+      if (owned > 0 && counts[k] > owned && unownedName == null) unownedName = nm;
+      if (owned === 0 && unownedName == null) unownedName = nm;
+    }
+    var issues = [];
+    if (overCopyName != null) issues.push('같은 카드는 최대 ' + maxC + '장까지 넣을 수 있어요 (' + overCopyName + ')');
+    if (unownedName != null && overCopyName == null) issues.push('보유 수량보다 많이 넣은 카드가 있어요 (' + unownedName + ')');
+    if (basics < 1) issues.push('기본 몬스터가 최소 1장 필요해요');
+    if (ids.length < size) issues.push((size - ids.length) + '장 더 넣으면 ' + size + '장 완성이에요');
+    if (ids.length > size) issues.push((ids.length - size) + '장 빼야 해요 (' + size + '장까지)');
+    return {
+      ok: issues.length === 0,
+      issues: issues,
+      basics: basics,
+      total: ids.length,
+      counts: counts,
+      overCopyName: overCopyName,
+      unownedName: unownedName
+    };
+  }
+
+  function countInDeck(id) {
+    var n = 0;
+    for (var i = 0; i < D.deckIds.length; i++) if (D.deckIds[i] === id) n++;
+    return n;
+  }
+
+  function isDirty() {
+    if (D.deckIds.length !== D.savedIds.length) return true;
+    for (var i = 0; i < D.deckIds.length; i++) if (D.deckIds[i] !== D.savedIds[i]) return true;
+    return false;
+  }
+
+  /* Local balanced-deck composer (used only if GameState.autoBuildDeck is missing/insufficient) */
+  function chooseDeckCards(pool, el, size) {
+    size = size || deckSize();
+    var picked = [], count = {};
+    function add(card, limit) {
+      if (!card || picked.length >= size) return false;
+      var c = count[card.id] || 0;
+      if (c >= limit) return false;
+      count[card.id] = c + 1;
+      picked.push(card);
+      return true;
+    }
+    var monsters = [], trainers = [];
+    for (var i = 0; i < pool.length; i++) {
+      var p = pool[i];
+      if (!p || !p.card) continue;
+      if (isMonsterCard(p.card)) monsters.push(p); else trainers.push(p);
+    }
+    var sameEl = [], otherEl = [];
+    for (var m = 0; m < monsters.length; m++) {
+      if (monsters[m].card.element === el) sameEl.push(monsters[m]); else otherEl.push(monsters[m]);
+    }
+    function feed(list) {
+      for (var a = 0; a < list.length; a++) {
+        var it = list[a], lim = Math.max(1, num(it.limit, 1));
+        for (var b = 0; b < lim; b++) { if (!add(it.card, lim)) break; }
+      }
+    }
+    feed(sameEl.filter(function (p) { return isBasicCard(p.card); }));
+    feed(sameEl.filter(function (p) { return !isBasicCard(p.card); }));
+    feed(trainers);
+    feed(otherEl.filter(function (p) { return isBasicCard(p.card); }));
+    feed(otherEl.filter(function (p) { return !isBasicCard(p.card); }));
+    feed(pool);
+    var hasBasic = false;
+    for (var q = 0; q < picked.length; q++) if (isBasicCard(picked[q])) { hasBasic = true; break; }
+    if (!hasBasic) {
+      for (var r = 0; r < pool.length; r++) {
+        if (isBasicCard(pool[r].card)) { if (picked.length) picked[picked.length - 1] = pool[r].card; else picked.push(pool[r].card); break; }
+      }
+    }
+    return picked.slice(0, size);
+  }
+
+  function composeOwnedDeck(el) {
+    var pool = [];
+    var list = allCards();
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (!c) continue;
+      var owned = ownedCount(c.id);
+      if (owned > 0) pool.push({ card: c, limit: Math.min(owned, maxCopies()) });
+    }
+    return chooseDeckCards(pool, el, deckSize()).map(function (c) { return c.id; });
+  }
+
+  /* ======================================================================
+   *  Mutations
+   * ====================================================================== */
+  function afterMutation() {
+    var v = validate(D.deckIds);
+    if (v.ok) {
+      // auto-save as soon as the deck becomes a valid 20-card deck
+      saveDeck(true);
+      return;
+    }
+    audio('tap');
+    paint();
+  }
+
+  function addCard(id) {
+    var card = cardById(id);
+    if (!card) return;
+    var owned = ownedCount(id);
+    var cap = Math.min(owned, maxCopies());
+    var inDeck = countInDeck(id);
+    if (inDeck >= cap) {
+      toast(owned < maxCopies() ? '보유 수량(' + owned + '장)을 모두 넣었어요' : '같은 카드는 최대 ' + maxCopies() + '장까지 넣을 수 있어요');
+      audio('tap');
+      return;
+    }
+    if (D.deckIds.length >= deckSize()) {
+      toast('덱은 ' + deckSize() + '장까지예요! 먼저 한 장을 빼 주세요');
+      audio('tap');
+      return;
+    }
+    D.deckIds.push(id);
+    afterMutation();
+  }
+
+  function removeCard(id) {
+    var i = D.deckIds.lastIndexOf(id);
+    if (i < 0) return;
+    D.deckIds.splice(i, 1);
+    afterMutation();
+  }
+
+  function clearDeck() {
+    if (!D.deckIds.length) { toast('덱이 이미 비어 있어요'); return; }
+    D.deckIds = [];
+    audio('tap');
+    toast('덱을 비웠어요. 카드를 탭해 다시 채워보세요!');
+    paint();
+  }
+
+  function saveDeck(auto) {
+    var v = validate(D.deckIds);
+    if (!v.ok) {
+      toast(v.issues[0] || '덱을 20장으로 완성해 주세요');
+      audio('tap');
+      paint();
+      return false;
+    }
+    var res = null;
+    try {
+      if (window.GameState && typeof window.GameState.setDeck === 'function') res = window.GameState.setDeck(D.deckIds.slice());
+    } catch (e) { res = null; }
+    if (res && res.ok === false) {
+      toast(res.reason || '덱 저장에 실패했어요. 다시 확인해 주세요');
+      audio('tap');
+      paint();
+      return false;
+    }
+    D.savedIds = D.deckIds.slice();
+    audio('coin');
+    toast(auto ? '20장 완성! 덱이 자동 저장됐어요 ' : '20장 완성! 덱이 저장됐어요 ');
+    refreshHeader();
+    paint();
+    return true;
+  }
+
+  function autoBuild() {
+    var el = D.energy || 'fire';
+    var beforeEnergy = getStoredEnergy();
+    var ids = null;
+    try {
+      if (window.GameState && typeof window.GameState.autoBuildDeck === 'function') {
+        var r = window.GameState.autoBuildDeck(el);
+        var g = window.GameState.getDeck ? window.GameState.getDeck() : null;
+        if ((!r || r.ok !== false) && Array.isArray(g) && g.length && validate(g).ok) ids = g.slice();
+      }
+    } catch (e) {}
+    if (!ids) {
+      var local = composeOwnedDeck(el);
+      if (local && local.length) ids = local;
+    }
+    if (!ids || !ids.length) {
+      toast('자동 완성할 카드가 부족해요. 가챠에서 카드를 더 모아보세요!');
+      audio('tap');
+      return;
+    }
+    if (beforeEnergy !== el) persistEnergy(el);
+    D.deckIds = ids.slice();
+    var v = validate(D.deckIds);
+    if (v.ok) {
+      saveDeck(true);
+    } else {
+      audio('tap');
+      toast('자동 완성: ' + D.deckIds.length + '장 구성 · ' + (v.issues[0] || ''));
+      paint();
+    }
+  }
+
+  function setEnergy(el) {
+    if (ENERGY_ELEMENTS.indexOf(el) < 0) return;
+    D.energy = el;
+    persistEnergy(el);
+    audio('tap');
+    toast('에너지 타입: ' + elEmoji(el) + ' ' + elInfo(el).name + ' 덱');
+    paint();
+  }
+
+  /* ======================================================================
+   *  Rendering
+   * ====================================================================== */
+  function filterOwnedCards() {
+    var out = [];
+    var list = allCards();
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (!c) continue;
+      if (ownedCount(c.id) <= 0) continue;
+      var k = kindOf(c);
+      if (D.filterKind === 'monster' && k !== 'monster') continue;
+      if (D.filterKind === 'trainer' && k === 'monster') continue;
+      if (D.filterEl !== 'all' && c.element !== D.filterEl) continue;
+      out.push(c);
+    }
+    return sortCards(out);
+  }
+
+  function headerHTML(v) {
+    var size = deckSize();
+    var pct = Math.min(100, Math.round(D.deckIds.length / size * 100));
+    var full = D.deckIds.length === size;
+    var dirty = isDirty();
+
+    var elBtns = '';
+    for (var i = 0; i < ENERGY_ELEMENTS.length; i++) {
+      var el = ENERGY_ELEMENTS[i];
+      var info = elInfo(el);
+      var on = D.energy === el;
+      elBtns += '<button type="button" class="dck-elbtn' + (on ? ' is-on' : '') + '" data-act="set-energy" data-el="' + el + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(info.name) + ' 에너지" title="' + esc(info.name) + '">' + info.emoji + '</button>';
+    }
+
+    var statusCls, statusTxt;
+    if (v.ok) {
+      statusCls = 'is-ok';
+      statusTxt = dirty ? '20장 준비 완료! 저장 버튼을 눌러 적용하세요.' : '20장 완성! 저장된 덱으로 바로 배틀할 수 있어요 ';
+    } else {
+      statusCls = 'is-warn';
+      statusTxt = '!️ ' + (v.issues[0] || '덱을 완성해 주세요');
+      if (v.issues.length > 1) statusTxt += ' · ' + v.issues[1];
+    }
+
+    var saveCls = 'dck-btn dck-btn--save';
+    var saveLabel = ' 저장';
+    if (v.ok && dirty) { saveCls += ' is-ready'; saveLabel = ' 저장'; }
+    else if (v.ok && !dirty) { saveCls += ' is-saved'; saveLabel = ' 저장됨'; }
+
+    return '<div class="dck-head">' +
+      '<div class="dck-head-top">' +
+        '<div class="dck-countbox">' +
+          '<div class="dck-count"><b class="dck-count-num' + (full ? ' is-full' : '') + '">' + D.deckIds.length + '</b><span>/ ' + size + '장</span></div>' +
+          '<div class="dck-progress"><i class="' + (full ? 'is-full' : '') + '" style="width:' + pct + '%"></i></div>' +
+        '</div>' +
+        '<div class="dck-badges">' +
+          '<span class="dck-badge ' + (v.basics > 0 ? 'ok' : 'bad') + '">기본 몬스터 ' + v.basics + '장 ' + (v.basics > 0 ? '' : '필요') + '</span>' +
+          '<span class="dck-badge ' + (v.ok ? 'ok' : 'bad') + '">' + D.deckIds.length + '/' + size + (v.ok ? ' 완성 ' : '') + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="dck-energy-row">' +
+        '<span class="dck-energy-label">E 에너지 타입</span>' +
+        '<div class="dck-energy-opts">' + elBtns + '</div>' +
+      '</div>' +
+      '<div class="dck-statusline ' + statusCls + '">' + esc(statusTxt) + '</div>' +
+      '<div class="dck-btnrow">' +
+        '<button type="button" class="dck-btn dck-btn--auto" data-act="auto-build"> 자동 완성</button>' +
+        '<button type="button" class="' + saveCls + '" data-act="save-deck">' + saveLabel + '</button>' +
+        '<button type="button" class="dck-btn dck-btn--clear" data-act="clear-deck" aria-label="덱 비우기"></button>' +
+      '</div>' +
+      '</div>';
+  }
+
+  function stripHTML() {
+    if (!D.deckIds.length) {
+      return '<div class="dck-empty-strip">아직 덱이 비어 있어요.<br>아래 <b>보유 카드</b>에서 카드를 탭해 덱에 추가하세요!</div>';
+    }
+    // group by id preserving first appearance order
+    var order = [], counts = {};
+    for (var i = 0; i < D.deckIds.length; i++) {
+      var id = D.deckIds[i];
+      if (!counts[id]) { counts[id] = 0; order.push(id); }
+      counts[id]++;
+    }
+    var html = '';
+    for (var k = 0; k < order.length; k++) {
+      var cid = order[k];
+      var card = cardById(cid);
+      if (!card) continue;
+      html += '<button type="button" class="dck-chip" data-act="remove-card" data-id="' + esc(cid) + '" aria-label="' + esc(card.name) + ' 1장 빼기">' +
+        '<span class="dck-chip-art">' + artHTML(card) + '</span>' +
+        '<span class="dck-chip-name">' + esc(card.name) + '</span>' +
+        '<span class="dck-chip-count">×' + counts[cid] + '</span>' +
+        '<span class="dck-chip-x" aria-hidden="true">−</span>' +
+        '</button>';
+    }
+    return html;
+  }
+
+  function filtersHTML() {
+    var kinds = [
+      { id: 'all', label: '전체' },
+      { id: 'monster', label: '몬스터' },
+      { id: 'trainer', label: '트레이너스' }
+    ];
+    var seg = '';
+    for (var i = 0; i < kinds.length; i++) {
+      var on = D.filterKind === kinds[i].id;
+      seg += '<button type="button" class="dck-segbtn' + (on ? ' is-on' : '') + '" data-act="filter-kind" data-kind="' + kinds[i].id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + kinds[i].label + '</button>';
+    }
+    var els = [
+      { id: 'all', label: '전체' },
+      { id: 'fire', label: '불' },
+      { id: 'water', label: '물' },
+      { id: 'grass', label: '풀' },
+      { id: 'lightning', label: 'E' },
+      { id: 'dark', label: '어둠' },
+      { id: 'psychic', label: '초능력' },
+      { id: 'colorless', label: '' }
+    ];
+    var chips = '';
+    for (var j = 0; j < els.length; j++) {
+      var onEl = D.filterEl === els[j].id;
+      var aria = els[j].id === 'all' ? '전체 속성' : elInfo(els[j].id).name + ' 속성';
+      chips += '<button type="button" class="dck-elchip' + (onEl ? ' is-on' : '') + '" data-act="filter-el" data-el="' + els[j].id + '" aria-pressed="' + (onEl ? 'true' : 'false') + '" aria-label="' + esc(aria) + '">' + els[j].label + '</button>';
+    }
+    return '<div class="dck-filters">' +
+      '<div class="dck-seg" role="group" aria-label="카드 종류 필터">' + seg + '</div>' +
+      '<div class="dck-elrow" role="group" aria-label="속성 필터">' + chips + '</div>' +
+      '</div>';
+  }
+
+  function cardTileHTML(card) {
+    var id = card.id;
+    var owned = ownedCount(id);
+    var cap = Math.min(owned, maxCopies());
+    var inDeck = countInDeck(id);
+    var maxed = inDeck >= cap;
+    var isMonster = isMonsterCard(card);
+    var el = elInfo(card.element);
+    var rc = rarityColor(card);
+    var lvl = isMonster ? cardLevel(id) : 0;
+
+    var hpTxt = isMonster
+      ? ('️ ' + num(card.hp, 0) + (lvl > 1 ? ' <i class="dck-lv">Lv.' + lvl + '</i>' : ''))
+      : (esc(card.effectText || (stageLabel(card) + ' 카드')));
+    var cntCls = 'dck-cnt' + (maxed ? ' is-max' : (inDeck > 0 ? ' is-on' : ''));
+    var cntTxt = maxed ? (' ' + inDeck + '/' + cap) : (inDeck + '/' + cap);
+
+    return '<button type="button" class="dck-card' + (inDeck > 0 ? ' is-added' : '') + (maxed ? ' is-maxed' : '') + '" data-act="add-card" data-id="' + esc(id) + '" aria-label="' + esc(card.name) + ' 덱에 추가 (' + inDeck + '/' + cap + ')">' +
+      '<span class="dck-card-art" style="border-color:' + rc + ';background:linear-gradient(160deg,' + el.color + '26,rgba(11,16,32,.6) 70%)">' +
+        artHTML(card) +
+        '<span class="dck-card-rar" style="color:' + rc + '">' + esc(rarityLabel(card)) + '</span>' +
+        (card.isEx ? '<span class="dck-card-ex">EX</span>' : '') +
+        '<span class="dck-card-stage">' + esc(stageLabel(card)) + '</span>' +
+        '<span class="dck-card-owned">보유 ' + owned + '</span>' +
+      '</span>' +
+      '<span class="dck-card-name">' + esc(card.name) + '</span>' +
+      '<span class="dck-card-meta">' +
+        '<span class="dck-hp">' + hpTxt + '</span>' +
+        '<span class="' + cntCls + '">' + cntTxt + '</span>' +
+      '</span>' +
+      '</button>';
+  }
+
+  function gridHTML() {
+    var totalOwned = 0;
+    var list = allCards();
+    for (var t = 0; t < list.length; t++) if (list[t] && ownedCount(list[t].id) > 0) totalOwned++;
+    if (totalOwned === 0) {
+      return '<div class="dck-grid-empty">아직 보유한 카드가 없어요.<br>가챠에서 팩을 열어 카드를 모아보세요!' +
+        '<br><button type="button" class="dck-gotobtn" data-act="goto-gacha"> 가챠로 가기</button></div>';
+    }
+    var filtered = filterOwnedCards();
+    if (!filtered.length) {
+      return '<div class="dck-grid-empty">조건에 맞는 보유 카드가 없어요.<br>필터를 바꿔보세요!</div>';
+    }
+    var html = '';
+    for (var i = 0; i < filtered.length; i++) html += cardTileHTML(filtered[i]);
+    return html;
+  }
+
+  function paint() {
+    if (!D.root) return;
+    var oldStrip = D.root.querySelector ? D.root.querySelector('.dck-strip') : null;
+    var sl = oldStrip ? oldStrip.scrollLeft : 0;
+
+    var v = validate(D.deckIds);
+    var filteredCount = 0;
+    var all = allCards();
+    for (var i = 0; i < all.length; i++) {
+      if (!all[i] || ownedCount(all[i].id) <= 0) continue;
+      var k = kindOf(all[i]);
+      if (D.filterKind === 'monster' && k !== 'monster') continue;
+      if (D.filterKind === 'trainer' && k === 'monster') continue;
+      if (D.filterEl !== 'all' && all[i].element !== D.filterEl) continue;
+      filteredCount++;
+    }
+
+    D.root.innerHTML =
+      '<div class="dck-wrap">' +
+        headerHTML(v) +
+        '<div class="dck-strip-sec">' +
+          '<div class="dck-sec-title">현재 덱 <span class="dck-sec-sub">카드를 탭하면 1장씩 빠져요</span></div>' +
+          '<div class="dck-strip">' + stripHTML() + '</div>' +
+        '</div>' +
+        '<div class="dck-strip-sec">' +
+          '<div class="dck-sec-title">보유 카드 <span class="dck-sec-sub">' + filteredCount + '종 · 탭해서 덱에 추가</span></div>' +
+          filtersHTML() +
+          '<div class="dck-grid">' + gridHTML() + '</div>' +
+        '</div>' +
+        '<p class="dck-footnote"> 덱은 정확히 ' + deckSize() + '장 · 같은 카드는 최대 ' + maxCopies() + '장 · 기본 몬스터 최소 1장이 필요해요. 배틀에서는 선택한 속성의 에너지가 매 턴 생성돼요.</p>' +
+      '</div>';
+
+    if (sl) {
+      var ns = D.root.querySelector ? D.root.querySelector('.dck-strip') : null;
+      if (ns) ns.scrollLeft = sl;
+    }
+  }
+
+  /* ======================================================================
+   *  Events
+   * ====================================================================== */
+  function onRootClick(ev) {
+    var t = ev && ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-act]') : null;
+    if (!t) return;
+    var act = t.getAttribute('data-act');
+    switch (act) {
+      case 'filter-kind':
+        D.filterKind = t.getAttribute('data-kind') || 'all';
+        audio('tap');
+        paint();
+        return;
+      case 'filter-el':
+        D.filterEl = t.getAttribute('data-el') || 'all';
+        audio('tap');
+        paint();
+        return;
+      case 'set-energy':
+        setEnergy(t.getAttribute('data-el'));
+        return;
+      case 'auto-build':
+        autoBuild();
+        return;
+      case 'save-deck':
+        saveDeck(false);
+        return;
+      case 'clear-deck':
+        clearDeck();
+        return;
+      case 'add-card':
+        addCard(t.getAttribute('data-id'));
+        return;
+      case 'remove-card':
+        removeCard(t.getAttribute('data-id'));
+        return;
+      case 'goto-gacha':
+        switchTab('gacha');
+        return;
+      default:
+        return;
+    }
+  }
+
+  /* ======================================================================
+   *  Styles (injected once, scoped to .dck-*)
+   * ====================================================================== */
+  var CSS = `
+.dck-root { --dck-surface: var(--surface, #141c33); --dck-surface2: var(--surface-2, #1c2745); --dck-border: var(--border, rgba(255,255,255,.10)); --dck-text: var(--text, #f8fafc); --dck-muted: var(--muted, #94a3b8); --dck-gold: var(--gold, #fbbf24); --dck-accent: var(--accent, #38bdf8);
+  width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; color: var(--dck-text); overflow-x: hidden; padding-bottom: 16px; -webkit-tap-highlight-color: transparent; }
+.dck-root *, .dck-root *::before, .dck-root *::after { box-sizing: border-box; }
+.dck-root button { font-family: inherit; }
+.dck-root button:focus-visible { outline: 2px solid var(--dck-gold); outline-offset: 2px; }
+.dck-wrap { width: 100%; max-width: 620px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+
+.dck-head { border-radius: 18px; border: 1px solid var(--dck-border); background: radial-gradient(120% 120% at 0% 0%, rgba(56,189,248,.16), transparent 55%), var(--dck-surface); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.dck-head-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dck-countbox { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.dck-count { display: flex; align-items: baseline; gap: 5px; font-family: 'Jua', 'Pretendard', sans-serif; line-height: 1; }
+.dck-count-num { font-size: 32px; line-height: 1; color: var(--dck-text); }
+.dck-count-num.is-full { color: var(--dck-gold); }
+.dck-count span { font-size: 14px; color: var(--dck-muted); font-weight: 700; }
+.dck-progress { height: 7px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
+.dck-progress i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #38bdf8, #fbbf24); transition: width .25s ease; }
+.dck-progress i.is-full { background: linear-gradient(90deg, #4ade80, #fbbf24); }
+.dck-badges { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; flex-shrink: 0; }
+.dck-badge { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; border: 1px solid; }
+.dck-badge.ok { color: #86efac; border-color: rgba(74,222,128,.4); background: rgba(74,222,128,.12); }
+.dck-badge.bad { color: #fca5a5; border-color: rgba(248,113,113,.4); background: rgba(248,113,113,.12); }
+
+.dck-energy-row { display: flex; align-items: center; gap: 8px; }
+.dck-energy-label { font-size: 12px; font-weight: 800; color: var(--dck-muted); white-space: nowrap; flex-shrink: 0; }
+.dck-energy-opts { display: flex; gap: 6px; flex: 1; min-width: 0; }
+.dck-elbtn { flex: 1; min-width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--dck-border); background: var(--dck-surface2); color: #f8fafc; font-size: 18px; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.dck-elbtn.is-on { border-color: var(--dck-gold); background: linear-gradient(135deg, rgba(251,191,36,.22), var(--dck-surface2)); box-shadow: 0 0 0 1px rgba(251,191,36,.35); }
+.dck-elbtn:active { transform: scale(.95); }
+
+.dck-statusline { font-size: 12.5px; font-weight: 700; border-radius: 10px; padding: 7px 10px; line-height: 1.4; }
+.dck-statusline.is-ok { color: #86efac; background: rgba(74,222,128,.1); border: 1px solid rgba(74,222,128,.3); }
+.dck-statusline.is-warn { color: #fcd34d; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.25); }
+
+.dck-btnrow { display: grid; grid-template-columns: 1.3fr 1fr auto; gap: 8px; }
+.dck-btn { min-height: 48px; border-radius: 14px; border: 1px solid var(--dck-border); font-family: 'Jua', 'Pretendard', sans-serif; font-size: 16px; cursor: pointer; padding: 0 10px; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 5px; }
+.dck-btn:active { transform: scale(.97); }
+.dck-btn--auto { border: none; color: #0b1020; background: linear-gradient(135deg, #7dd3fc, #38bdf8 60%, #0ea5e9); box-shadow: 0 6px 16px rgba(56,189,248,.28); }
+.dck-btn--save { background: var(--dck-surface2); color: #f8fafc; }
+.dck-btn--save.is-ready { border: none; color: #1a1306; background: linear-gradient(135deg, #fde68a, #fbbf24 45%, #f59e0b); box-shadow: 0 6px 16px rgba(251,191,36,.3); }
+.dck-btn--save.is-saved { color: #86efac; border-color: rgba(74,222,128,.4); background: rgba(74,222,128,.1); }
+.dck-btn--clear { background: rgba(255,255,255,.05); color: #cbd5e1; min-width: 48px; padding: 0 12px; font-size: 15px; }
+
+.dck-strip-sec { min-width: 0; }
+.dck-sec-title { font-size: 13px; font-weight: 800; color: var(--dck-muted); display: flex; align-items: baseline; gap: 8px; margin: 0 2px 6px; }
+.dck-sec-sub { font-size: 11px; font-weight: 600; color: #64748b; }
+.dck-strip { display: flex; gap: 7px; overflow-x: auto; padding: 2px 2px 6px; min-width: 0; width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.dck-strip::-webkit-scrollbar { display: none; }
+.dck-empty-strip { font-size: 12.5px; color: var(--dck-muted); border: 1px dashed var(--dck-border); border-radius: 14px; padding: 16px 12px; text-align: center; line-height: 1.5; width: 100%; }
+.dck-chip { position: relative; flex: 0 0 auto; width: 78px; height: 90px; border-radius: 12px; border: 1px solid var(--dck-border); background: linear-gradient(180deg, var(--dck-surface2), var(--dck-surface)); color: inherit; padding: 5px 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; overflow: hidden; }
+.dck-chip:active { transform: scale(.95); }
+.dck-chip-art { width: 100%; flex: 1; min-height: 0; border-radius: 7px; overflow: hidden; display: grid; place-items: center; background: rgba(11,16,32,.5); }
+.dck-chip-art svg, .dck-chip-art img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.dck-chip-name { font-size: 10px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dck-chip-count { position: absolute; top: 2px; right: 2px; font-size: 10px; font-weight: 900; color: #1a1306; background: var(--dck-gold); border-radius: 7px; padding: 1px 5px; line-height: 1.25; }
+.dck-chip-x { position: absolute; bottom: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; background: rgba(248,113,113,.92); color: #fff; font-size: 13px; font-weight: 900; display: grid; place-items: center; line-height: 1; }
+
+.dck-filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.dck-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: rgba(255,255,255,.05); border-radius: 14px; padding: 4px; }
+.dck-segbtn { min-height: 44px; border-radius: 10px; border: none; background: transparent; color: var(--dck-muted); font-weight: 800; font-size: 13.5px; cursor: pointer; padding: 0 4px; white-space: nowrap; }
+.dck-segbtn.is-on { background: var(--dck-surface2); color: #f8fafc; box-shadow: 0 2px 8px rgba(0,0,0,.3), inset 0 0 0 1px rgba(251,191,36,.4); }
+.dck-elrow { display: flex; gap: 6px; min-width: 0; }
+.dck-elchip { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1.5px solid var(--dck-border); background: var(--dck-surface); color: #cbd5e1; font-weight: 800; font-size: 14px; cursor: pointer; padding: 0 2px; white-space: nowrap; }
+.dck-elchip.is-on { border-color: var(--dck-gold); background: linear-gradient(135deg, rgba(251,191,36,.2), var(--dck-surface)); color: #fff; }
+
+.dck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; min-width: 0; }
+.dck-card { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 5px 5px 6px; border-radius: 13px; border: 1.5px solid var(--dck-border); background: var(--dck-surface); color: inherit; text-align: left; cursor: pointer; min-width: 0; transition: transform .1s, border-color .15s; }
+.dck-card:active { transform: scale(.97); }
+.dck-card.is-added { border-color: var(--dck-gold); box-shadow: 0 0 0 1px rgba(251,191,36,.3); }
+.dck-card.is-maxed { opacity: .8; }
+.dck-card-art { position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 9px; border: 1px solid rgba(255,255,255,.14); overflow: hidden; display: grid; place-items: center; background: rgba(11,16,32,.55); }
+.dck-card-art svg, .dck-card-art img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.dck-art-fb { font-size: 30px; line-height: 1; }
+.dck-card-rar { position: absolute; top: 3px; left: 3px; font-size: 9px; font-weight: 900; padding: 1px 4px; border-radius: 5px; background: rgba(11,16,32,.75); line-height: 1.3; }
+.dck-card-stage { position: absolute; bottom: 3px; left: 3px; font-size: 9px; font-weight: 800; padding: 1px 4px; border-radius: 5px; background: rgba(11,16,32,.75); color: #cbd5e1; line-height: 1.3; }
+.dck-card-ex { position: absolute; top: 3px; right: 3px; font-size: 9px; font-weight: 900; padding: 1px 4px; border-radius: 5px; background: linear-gradient(135deg, #fde68a, #f59e0b); color: #1c1917; line-height: 1.3; }
+.dck-card-owned { position: absolute; bottom: 3px; right: 3px; font-size: 9px; font-weight: 800; padding: 1px 4px; border-radius: 5px; background: rgba(11,16,32,.75); color: #94a3b8; line-height: 1.3; }
+.dck-card-name { font-size: 11.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dck-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; font-size: 10px; color: var(--dck-muted); font-weight: 700; }
+.dck-hp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dck-lv { font-style: normal; color: var(--dck-gold); font-weight: 800; }
+.dck-cnt { flex-shrink: 0; font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,.08); color: var(--dck-muted); }
+.dck-cnt.is-on { background: rgba(251,191,36,.2); color: #fde68a; }
+.dck-cnt.is-max { background: linear-gradient(135deg, #4ade80, #22c55e); color: #052e16; }
+
+.dck-grid-empty { grid-column: 1 / -1; text-align: center; padding: 26px 12px; font-size: 13px; color: var(--dck-muted); line-height: 1.6; border: 1px dashed var(--dck-border); border-radius: 16px; }
+.dck-gotobtn { display: inline-flex; align-items: center; justify-content: center; margin-top: 10px; min-height: 44px; padding: 0 16px; border-radius: 12px; border: none; background: linear-gradient(135deg, #fde68a, #fbbf24 50%, #f59e0b); color: #1a1306; font-weight: 800; font-size: 13.5px; cursor: pointer; }
+.dck-footnote { margin: 2px 2px 0; font-size: 11.5px; line-height: 1.55; color: var(--dck-muted); }
+
+@media (max-width: 340px) {
+  .dck-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dck-btn { font-size: 14.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dck-root *, .dck-root *::before, .dck-root *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+`;
+
+  function injectStyle() {
+    try {
+      if (document.getElementById(STYLE_ID)) return;
+      var st = document.createElement('style');
+      st.id = STYLE_ID;
+      st.textContent = CSS;
+      (document.head || document.documentElement).appendChild(st);
+    } catch (e) {}
+  }
+
+  /* ======================================================================
+   *  Public render
+   * ====================================================================== */
+  function loadFromState() {
+    var ids = [];
+    try {
+      if (window.GameState && typeof window.GameState.getDeck === 'function') ids = window.GameState.getDeck() || [];
+    } catch (e) { ids = []; }
+    if (!Array.isArray(ids)) ids = [];
+    D.deckIds = ids.slice();
+    D.savedIds = ids.slice();
+    var cards = [];
+    for (var i = 0; i < ids.length; i++) { var c = cardById(ids[i]); if (c) cards.push(c); }
+    D.energy = getStoredEnergy() || dominantEnergy(cards) || (D.energy && ENERGY_ELEMENTS.indexOf(D.energy) >= 0 ? D.energy : 'fire');
+  }
+
+  function render(container) {
+    if (!container) return;
+    injectStyle();
+    D.container = container;
+    loadFromState();
+    try { container.innerHTML = ''; } catch (e) {}
+    var root = document.createElement('div');
+    root.className = 'dck-root';
+    try { root.addEventListener('click', onRootClick); } catch (e) {}
+    container.appendChild(root);
+    D.root = root;
+    paint();
+  }
+
+  GameTabs.deck = { render: render };
+
+  window.EPDeckDebug = {
+    state: function () { return D; },
+    validate: function () { return validate(D.deckIds); }
+  };
+})();

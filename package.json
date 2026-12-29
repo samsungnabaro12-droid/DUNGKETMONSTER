@@ -1,0 +1,19 @@
+{
+  "name": "dungketmon-card-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "둥켓몬 카드게임 (Dungket) — HTML5 카드 배틀 게임 Android APK 빌드",
+  "scripts": {
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "android:apk": "cd android && ./gradlew assembleDebug",
+    "branding": "python3 scripts/make_branding.py"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.11"
+  }
+}

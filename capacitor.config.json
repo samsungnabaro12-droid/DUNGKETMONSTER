@@ -1,0 +1,9 @@
+{
+  "appId": "com.dungket.elementpocket",
+  "appName": "둥켓몬 카드게임",
+  "webDir": "www",
+  "backgroundColor": "#101216",
+  "server": {
+    "androidScheme": "https"
+  }
+}

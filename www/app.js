@@ -1,0 +1,983 @@
+/* 엘레멘트 포켓 — 앱 셸 (헤더·탭 전환·미션 모달·카드 확대 모달·토스트)
+ * 노출: window.GameUI = { toast, openCardModal, closeCardModal, switchTab, refreshHeader, openMissionsModal }
+ */
+(function () {
+  'use strict';
+
+  var TABS = ['gacha', 'battle', 'upgrade', 'deck', 'dex'];
+  var TAB_META = {
+    gacha: { label: '가챠', icon: '' },
+    battle: { label: '배틀', icon: '️' },
+    upgrade: { label: '강화', icon: '' },
+    deck: { label: '덱', icon: '🃏' },
+    dex: { label: '도감', icon: '' }
+  };
+  var MISSION_ICONS = { open_pack: '', win_battle: '️', upgrade_card: '' };
+  var STORAGE_TAB_KEY = 'ep_active_tab';
+
+  var initialized = false;
+  var activeTab = 'gacha';
+  var missionsOpen = false;
+  var missionsReturnFocus = null;
+  var cardModalOpen = false;
+  var cardReturnFocus = null;
+  var currentZoomCardId = null;
+  var cardTiltBound = false;
+
+  /* ── 유틸 ─────────────────────────────────────── */
+
+  function safePlay(name) {
+    try {
+      if (window.GameAudio && typeof window.GameAudio.play === 'function') {
+        window.GameAudio.play(name);
+      }
+    } catch (e) {}
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fmtNum(n) {
+    var num = Number(n);
+    if (!isFinite(num)) return '–';
+    try { return num.toLocaleString('ko-KR'); } catch (e) { return String(num); }
+  }
+
+  function hasKorean(text) {
+    return typeof text === 'string' && /[가-힣]/.test(text);
+  }
+
+  function focusEl(el) {
+    if (!el || typeof el.focus !== 'function') return;
+    try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
+  }
+
+  /* ── 토스트 ───────────────────────────────────── */
+
+  function getToastRoot() {
+    var root = document.getElementById('toast-root');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'toast-root';
+      root.className = 'toast-root';
+      root.setAttribute('aria-live', 'polite');
+      document.body.appendChild(root);
+    }
+    return root;
+  }
+
+  function toast(msg, opts) {
+    if (msg == null) return;
+    var root = getToastRoot();
+    var type = typeof opts === 'string' ? opts : (opts && opts.type) || 'info';
+    var duration = (opts && typeof opts === 'object' && opts.duration) || (type === 'error' ? 3000 : 2400);
+
+    while (root.children.length >= 3) {
+      root.removeChild(root.firstElementChild);
+    }
+
+    var el = document.createElement('div');
+    el.className = 'toast toast--' + type;
+    el.setAttribute('role', 'status');
+    el.textContent = String(msg);
+    root.appendChild(el);
+
+    window.setTimeout(function () { el.classList.add('is-leaving'); }, duration);
+    window.setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, duration + 340);
+  }
+
+  /* ── 헤더 (재화 표시 · 미션 알림 점 · 음소거) ── */
+
+  function readCurrency() {
+    try {
+      if (window.GameState && typeof window.GameState.getCurrency === 'function') {
+        var c = window.GameState.getCurrency();
+        if (c && typeof c === 'object') return c;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function setRes(id, value) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var text = fmtNum(value == null ? 0 : value);
+    if (el.textContent === text) return;
+    el.textContent = text;
+    var pill = el.closest ? el.closest('.res-pill') : null;
+    if (pill) {
+      pill.classList.remove('is-bump');
+      void pill.offsetWidth; // 애니메이션 재시작용 리플로우
+      pill.classList.add('is-bump');
+      window.setTimeout(function () { pill.classList.remove('is-bump'); }, 420);
+    }
+  }
+
+  function refreshHeader() {
+    var cur = readCurrency();
+    if (cur) {
+      setRes('res-coin', cur.coins);
+      setRes('res-ticket', cur.tickets);
+      setRes('res-dust', cur.dust);
+    }
+    updateMissionDot();
+    if (missionsOpen) renderMissionsBody();
+  }
+
+  function updateMuteButton() {
+    var btn = document.getElementById('btn-mute');
+    var icon = document.getElementById('mute-icon');
+    if (!btn) return;
+    var muted = false;
+    try {
+      if (window.GameAudio && typeof window.GameAudio.isMuted === 'function') {
+        muted = !!window.GameAudio.isMuted();
+      }
+    } catch (e) {}
+    btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    btn.setAttribute('aria-label', muted ? '효과음 켜기' : '효과음 끄기');
+    btn.title = muted ? '효과음 켜기' : '효과음 끄기';
+    btn.classList.toggle('is-muted', muted);
+    if (icon) {
+      icon.innerHTML = muted
+        ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+    }
+  }
+
+  function handleMuteToggle() {
+    var mutedNow = false;
+    try {
+      if (window.GameAudio && typeof window.GameAudio.toggleMute === 'function') {
+        mutedNow = !!window.GameAudio.toggleMute();
+      }
+    } catch (e) {}
+    updateMuteButton();
+    toast(mutedNow ? '효과음을 껐어요.' : '효과음을 켰어요.', 'info');
+  }
+
+  /* ── 일일 미션 ────────────────────────────────── */
+
+  function getMissionDefs() {
+    try {
+      if (window.GAME_CONFIG && Array.isArray(window.GAME_CONFIG.DAILY_MISSIONS)) {
+        return window.GAME_CONFIG.DAILY_MISSIONS;
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function getRuntimeMissions() {
+    try {
+      if (window.GameState && typeof window.GameState.getMissions === 'function') {
+        return window.GameState.getMissions();
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function findRuntimeMission(raw, id) {
+    if (raw == null) return null;
+    if (Array.isArray(raw)) {
+      for (var i = 0; i < raw.length; i++) {
+        var item = raw[i];
+        if (item && (item.id === id || item.missionId === id)) return item;
+      }
+      return null;
+    }
+    if (typeof raw === 'object') {
+      if (raw[id] != null) return raw[id];
+      if (Array.isArray(raw.missions)) return findRuntimeMission(raw.missions, id);
+      if (raw.progress && typeof raw.progress === 'object' && raw.progress[id] != null) return raw.progress[id];
+      if (raw.daily && typeof raw.daily === 'object' && raw.daily[id] != null) return raw.daily[id];
+    }
+    return null;
+  }
+
+  function extractClaimed(rt) {
+    if (!rt || typeof rt !== 'object') return false;
+    return !!(rt.claimed || rt.isClaimed || rt.claimedAt || rt.rewarded === true);
+  }
+
+  function extractProgress(rt) {
+    if (rt == null) return 0;
+    if (typeof rt === 'number') return isFinite(rt) ? rt : 0;
+    if (typeof rt !== 'object') return 0;
+    var v = rt.progress;
+    if (v == null) v = rt.count;
+    if (v == null) v = rt.current;
+    if (v == null) v = rt.value;
+    var n = Number(v);
+    return isFinite(n) ? n : 0;
+  }
+
+  function buildMissionRows() {
+    var defs = getMissionDefs();
+    var raw = getRuntimeMissions();
+    var rows = [];
+    for (var i = 0; i < defs.length; i++) {
+      var def = defs[i] || {};
+      var id = def.id || def.missionId || ('mission_' + i);
+      var rt = findRuntimeMission(raw, id);
+      var target = Math.max(1, Number(def.target || (rt && typeof rt === 'object' && rt.target) || 1));
+      var progress = Math.max(0, extractProgress(rt));
+      if (progress === 0 && rt && typeof rt === 'object' && (rt.done === true || rt.complete === true)) {
+        progress = target;
+      }
+      progress = Math.min(target, progress);
+      var claimed = extractClaimed(rt);
+      var rtClaimable = !!(rt && typeof rt === 'object' && rt.claimable === true);
+      rows.push({
+        id: id,
+        title: def.title || (rt && typeof rt === 'object' && rt.title) || '미션',
+        desc: def.desc || (rt && typeof rt === 'object' && rt.desc) || '',
+        emoji: def.emoji || (rt && typeof rt === 'object' && rt.emoji) || MISSION_ICONS[id] || '',
+        target: target,
+        progress: progress,
+        claimed: claimed,
+        claimable: !claimed && (progress >= target || rtClaimable),
+        reward: def.reward || (rt && typeof rt === 'object' && rt.reward) || {}
+      });
+    }
+    return rows;
+  }
+
+  function updateMissionDot() {
+    var dot = document.getElementById('mission-dot');
+    var btn = document.getElementById('btn-missions');
+    var rows = buildMissionRows();
+    var claimable = 0;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].claimable) claimable++;
+    }
+    if (dot) {
+      dot.hidden = claimable === 0;
+      dot.classList.toggle('is-on', claimable > 0);
+      dot.textContent = claimable > 0 ? String(claimable) : '';
+    }
+    if (btn) {
+      btn.setAttribute('aria-label', claimable > 0 ? ('일일 미션 — 받을 보상 ' + claimable + '개') : '일일 미션');
+      btn.classList.toggle('has-notify', claimable > 0);
+    }
+  }
+
+  function rewardText(reward) {
+    var r = reward || {};
+    var parts = [];
+    if (Number(r.coins) > 0) parts.push(' ' + fmtNum(r.coins));
+    if (Number(r.tickets) > 0) parts.push(' ' + fmtNum(r.tickets));
+    if (Number(r.dust) > 0) parts.push(' ' + fmtNum(r.dust));
+    return parts.length ? (' ' + parts.join(' · ')) : '';
+  }
+
+  function rewardChips(reward) {
+    var r = reward || {};
+    var parts = [];
+    if (Number(r.coins) > 0) parts.push('<span class="reward-chip reward-coin"><span aria-hidden="true"></span> ' + fmtNum(r.coins) + '</span>');
+    if (Number(r.tickets) > 0) parts.push('<span class="reward-chip reward-ticket"><span aria-hidden="true"></span> ' + fmtNum(r.tickets) + '</span>');
+    if (Number(r.dust) > 0) parts.push('<span class="reward-chip reward-dust"><span aria-hidden="true"></span> ' + fmtNum(r.dust) + '</span>');
+    if (!parts.length) parts.push('<span class="reward-chip"> 보상</span>');
+    return parts.join('');
+  }
+
+  function renderMissionsBody() {
+    var body = document.getElementById('missions-body');
+    if (!body) return;
+    var rows = buildMissionRows();
+
+    if (!rows.length) {
+      body.innerHTML =
+        '<div class="missions-empty">' +
+          '<div class="missions-empty-ico" aria-hidden="true">️</div>' +
+          '<p>오늘의 미션을 준비하고 있어요.</p>' +
+        '</div>';
+      return;
+    }
+
+    var claimableCount = 0;
+    var html = '<div class="missions-list">';
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (row.claimable) claimableCount++;
+      var pct = Math.max(0, Math.min(100, Math.round((row.progress / row.target) * 100)));
+      var icon = row.emoji;
+      var stateClass = row.claimed ? ' is-claimed' : (row.claimable ? ' is-ready' : '');
+      var btnLabel = row.claimed ? ' 받음' : (row.claimable ? '받기' : (row.progress + '/' + row.target));
+      var btnClass = 'mission-claim' + (row.claimable ? ' is-ready' : '') + (row.claimed ? ' is-claimed' : '');
+      html +=
+        '<div class="mission-item' + stateClass + '">' +
+          '<div class="mission-icon" aria-hidden="true">' + icon + '</div>' +
+          '<div class="mission-info">' +
+            '<div class="mission-top">' +
+              '<div class="mission-titles">' +
+                '<span class="mission-title">' + escapeHtml(row.title) + '</span>' +
+                (row.desc ? '<span class="mission-desc">' + escapeHtml(row.desc) + '</span>' : '') +
+              '</div>' +
+              '<span class="mission-rewards">' + rewardChips(row.reward) + '</span>' +
+            '</div>' +
+            '<div class="mission-bottom">' +
+              '<div class="mission-progress-wrap">' +
+                '<div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="' + row.target + '" aria-valuenow="' + row.progress + '" aria-label="' + escapeHtml(row.title) + ' 진행도">' +
+                  '<div class="progress-fill" style="width:' + pct + '%"></div>' +
+                '</div>' +
+                '<span class="mission-count">' + row.progress + ' / ' + row.target + '</span>' +
+              '</div>' +
+              '<button type="button" class="' + btnClass + '" data-claim="' + escapeHtml(row.id) + '"' + (row.claimable ? '' : ' disabled') + ' aria-label="' + escapeHtml(row.title) + ' 보상 받기">' +
+                btnLabel +
+              '</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+    html += '</div>';
+
+    html += '<div class="missions-foot">' +
+      (claimableCount > 0
+        ? '받을 수 있는 보상이 <b>' + claimableCount + '개</b> 있어요! '
+        : '미션을 달성하면 <b>받기</b> 버튼이 활성화돼요.') +
+      '</div>';
+
+    body.innerHTML = html;
+  }
+
+  function claimMission(missionId) {
+    if (!missionId) return;
+    var res = null;
+    try {
+      if (window.GameState && typeof window.GameState.claimMission === 'function') {
+        res = window.GameState.claimMission(missionId);
+      }
+    } catch (e) { res = null; }
+
+    var ok = res === true || (res && (res.ok === true || res.success === true));
+    if (ok) {
+      safePlay('coin');
+      toast('보상을 받았어요! ' + rewardText(res && res.reward), 'success');
+      refreshHeader();
+      renderMissionsBody();
+    } else {
+      var reason = res && typeof res.reason === 'string' && hasKorean(res.reason) ? res.reason : '아직 받을 수 없어요.';
+      toast(reason, 'error');
+    }
+  }
+
+  function openMissionsModal() {
+    var modal = document.getElementById('missions-modal');
+    if (!modal || missionsOpen) return;
+    missionsReturnFocus = document.activeElement;
+    missionsOpen = true;
+    modal.hidden = false;
+    modal.classList.add('is-open');
+    renderMissionsBody();
+    lockScroll();
+    focusEl(modal.querySelector('.modal-close'));
+  }
+
+  function closeMissionsModal() {
+    var modal = document.getElementById('missions-modal');
+    if (!modal || !missionsOpen) return;
+    missionsOpen = false;
+    modal.classList.remove('is-open');
+    modal.hidden = true;
+    lockScroll();
+    focusEl(missionsReturnFocus);
+    missionsReturnFocus = null;
+  }
+
+  /* ── 카드 확대 모달 (3D 틸트 홀로 시크) ───────── */
+
+  function lockScroll() {
+    var anyOpen = missionsOpen || cardModalOpen;
+    document.body.classList.toggle('no-scroll', anyOpen);
+  }
+
+  function findCard(cardId) {
+    if (cardId == null) return null;
+    var card = null;
+    try {
+      if (window.GameState && typeof window.GameState.getCardById === 'function') {
+        card = window.GameState.getCardById(cardId);
+      }
+    } catch (e) {}
+    if (!card && Array.isArray(window.CARDS)) {
+      for (var i = 0; i < window.CARDS.length; i++) {
+        if (window.CARDS[i] && window.CARDS[i].id === cardId) { card = window.CARDS[i]; break; }
+      }
+    }
+    return card || null;
+  }
+
+  function getCardMeta(card) {
+    var cfg = window.GAME_CONFIG || {};
+    var el = null;
+    var rar = null;
+    try {
+      if (cfg.ELEMENTS) el = cfg.ELEMENTS[card.element] || cfg.ELEMENTS[card.elementId] || null;
+      if (cfg.RARITIES) rar = cfg.RARITIES[card.rarity] || cfg.RARITIES[card.rarityId] || null;
+    } catch (e) {}
+    return { el: el, rar: rar };
+  }
+
+  function getCardProgress(cardId) {
+    var level = 1;
+    var count = 0;
+    try {
+      if (window.GameState && typeof window.GameState.getLevel === 'function') {
+        var l = Number(window.GameState.getLevel(cardId));
+        if (isFinite(l) && l > 0) level = l;
+      }
+      if (window.GameState && typeof window.GameState.getCount === 'function') {
+        var c = Number(window.GameState.getCount(cardId));
+        if (isFinite(c) && c >= 0) count = c;
+      }
+    } catch (e) {}
+    return { level: level, count: count };
+  }
+
+  function getBoostedStats(card) {
+    var hp = card.hp != null ? card.hp : null;
+    var attacks = Array.isArray(card.attacks) ? card.attacks : [];
+    try {
+      if (window.GameState && typeof window.GameState.getCardStats === 'function') {
+        var s = window.GameState.getCardStats(card);
+        if (s && typeof s === 'object') {
+          if (s.hp != null) hp = s.hp;
+          if (Array.isArray(s.attacks)) attacks = s.attacks;
+        }
+      }
+    } catch (e) {}
+    return { hp: hp, attacks: attacks };
+  }
+
+  function renderCost(cost) {
+    var els = (window.GAME_CONFIG && window.GAME_CONFIG.ELEMENTS) || {};
+    var arr;
+    if (cost == null) arr = [];
+    else if (Array.isArray(cost)) arr = cost;
+    else if (typeof cost === 'number') {
+      arr = [];
+      for (var n = 0; n < cost; n++) arr.push('colorless');
+    } else arr = [cost];
+
+    if (!arr.length) return '<span class="cost-free">무료</span>';
+    var out = '';
+    for (var i = 0; i < arr.length; i++) {
+      var t = arr[i];
+      var e = els[t];
+      var emoji = (e && e.emoji) ? e.emoji : (t === 'any' ? '' : '');
+      var name = (e && e.name) ? e.name : String(t);
+      out += '<span class="cost-orb" title="' + escapeHtml(name) + ' 에너지">' + emoji + '</span>';
+    }
+    return out;
+  }
+
+  function renderAttacks(attacks) {
+    if (!Array.isArray(attacks) || !attacks.length) return '';
+    var html = '<div class="zoom-attacks">';
+    for (var i = 0; i < attacks.length; i++) {
+      var a = attacks[i] || {};
+      var rawDmg = a.damage != null ? a.damage : (a.dmg != null ? a.dmg : null);
+      var dmgText = rawDmg == null ? '' : (typeof rawDmg === 'number' ? fmtNum(rawDmg) : String(rawDmg));
+      html +=
+        '<div class="zoom-attack">' +
+          '<div class="zoom-attack-head">' +
+            '<div class="zoom-attack-cost">' + renderCost(a.cost) + '</div>' +
+            '<div class="zoom-attack-name">' + escapeHtml(a.name || '특수 기술') + '</div>' +
+            (dmgText !== '' ? '<div class="zoom-attack-dmg">' + escapeHtml(dmgText) + '<span>DMG</span></div>' : '') +
+          '</div>' +
+          (a.effect ? '<div class="zoom-attack-eff">' + escapeHtml(a.effect) + '</div>' : '') +
+        '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function fallbackCardHTML(card, progress) {
+    var meta = getCardMeta(card);
+    var el = meta.el || {};
+    var elId = card.element || 'colorless';
+    var rarId = card.rarity || 'C';
+    var cls = 'tcg-card rarity-' + rarId + ' el-' + elId;
+    if (card.isEx) cls += ' is-ex';
+    if (progress.level >= 3) cls += ' level-flare';
+    return (
+      '<div class="' + cls + '">' +
+        '<div class="tcg-fallback-art" aria-hidden="true">' + ((el && el.emoji) || '') + '</div>' +
+        '<div class="tcg-fallback-name">' + escapeHtml(card.name || '???') + '</div>' +
+      '</div>'
+    );
+  }
+
+  function buildCardModalHTML(card, progress, stats) {
+    var meta = getCardMeta(card);
+    var el = meta.el || {};
+    var rar = meta.rar || {};
+    var level = progress.level;
+    var count = progress.count;
+    var maxLevel = (window.GAME_CONFIG && window.GAME_CONFIG.MAX_LEVEL) || 5;
+    var isMonster = card.kind === 'monster' || (card.hp != null && card.kind !== 'item' && card.kind !== 'supporter');
+    var elColor = el.color || '#94a3b8';
+    var rarColor = rar.color || '#94a3b8';
+    var elId = card.element || 'colorless';
+    var rarId = card.rarity || 'C';
+
+    var cardHTML = '';
+    if (window.CardArt && typeof window.CardArt.renderCardHTML === 'function') {
+      try {
+        cardHTML = window.CardArt.renderCardHTML(card, {
+          owned: count > 0,
+          level: level,
+          count: count,
+          compact: false
+        }) || '';
+      } catch (e) {
+        cardHTML = '';
+      }
+    }
+    if (!cardHTML) cardHTML = fallbackCardHTML(card, progress);
+
+    var levelClamped = Math.max(1, Math.min(maxLevel, level));
+    var tags =
+      '<span class="tag tag-el" style="--tag-color:' + escapeHtml(elColor) + '">' +
+        escapeHtml((el.emoji || '') + ' ' + (el.name || elId)) +
+      '</span>' +
+      '<span class="tag tag-rar" style="--tag-color:' + escapeHtml(rarColor) + '">' +
+        escapeHtml(rarId + ' · ' + (rar.name || rarId)) +
+      '</span>' +
+      (card.isEx ? '<span class="tag tag-ex">EX · 2포인트</span>' : '') +
+      (card.kind === 'supporter' ? '<span class="tag tag-kind">서포터</span>' : '') +
+      (card.kind === 'item' ? '<span class="tag tag-kind">아이템</span>' : '');
+
+    var badges =
+      '<span class="zoom-badge zoom-level">Lv.<b>' + escapeHtml(String(level)) + '</b>' +
+        (level >= maxLevel ? ' <em>MAX</em>' : '') +
+      '</span>' +
+      '<span class="zoom-badge">보유 <b>×' + escapeHtml(String(count)) + '</b></span>' +
+      (isMonster && stats.hp != null
+        ? '<span class="zoom-badge zoom-hp"><span aria-hidden="true">️</span> HP <b>' + escapeHtml(fmtNum(stats.hp)) + '</b></span>'
+        : '');
+
+    var descHtml = card.desc ? '<p class="zoom-desc">' + escapeHtml(card.desc) + '</p>' : '';
+    var effectHtml = '';
+    if (card.effectText) {
+      effectHtml =
+        '<div class="zoom-effect">' +
+          '<span class="zoom-effect-label">' + (card.kind === 'supporter' ? '서포터 효과' : card.kind === 'item' ? '아이템 효과' : '효과') + '</span>' +
+          '<p>' + escapeHtml(card.effectText) + '</p>' +
+        '</div>';
+    }
+
+    var attacksHtml = isMonster ? renderAttacks(stats.attacks) : '';
+    var upgradeBtn = (isMonster && count > 0)
+      ? '<button type="button" class="btn btn-primary" data-zoom-action="upgrade"><span aria-hidden="true"></span> 강화하러 가기</button>'
+      : '';
+
+    return (
+      '<div class="zoom-layout lv-' + levelClamped + ' el-' + escapeHtml(elId) + ' rarity-' + escapeHtml(rarId) + (card.isEx ? ' is-ex' : '') + '">' +
+        '<div class="zoom-stage" id="zoom-stage">' +
+          '<div class="zoom-tilt" id="zoom-tilt">' +
+            '<div class="zoom-card-shell">' +
+              '<div class="zoom-card-wrap">' + cardHTML + '</div>' +
+              '<div class="zoom-glare" aria-hidden="true"></div>' +
+              '<div class="zoom-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="zoom-tilt-hint" aria-hidden="true">카드를 움직여 홀로그램을 비춰 보세요 </div>' +
+        '</div>' +
+        '<div class="zoom-info">' +
+          '<div class="zoom-tags">' + tags + '</div>' +
+          '<h2 class="zoom-name" id="card-modal-title">' + escapeHtml(card.name || '알 수 없는 카드') + '</h2>' +
+          '<div class="zoom-badges">' + badges + '</div>' +
+          descHtml +
+          attacksHtml +
+          effectHtml +
+          '<div class="zoom-actions">' +
+            upgradeBtn +
+            '<button type="button" class="btn btn-ghost" data-zoom-action="close">닫기</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function resetCardTilt() {
+    var stage = document.getElementById('zoom-stage');
+    var tilt = document.getElementById('zoom-tilt');
+    if (stage) stage.classList.remove('is-tilting');
+    if (tilt) {
+      tilt.style.setProperty('--rx', '0deg');
+      tilt.style.setProperty('--ry', '0deg');
+      tilt.style.setProperty('--mx', '50%');
+      tilt.style.setProperty('--my', '50%');
+      tilt.style.setProperty('--holo-angle', '120deg');
+    }
+  }
+
+  function onCardPointerMove(e) {
+    if (!cardModalOpen) return;
+    var stage = document.getElementById('zoom-stage');
+    var tilt = document.getElementById('zoom-tilt');
+    if (!stage || !tilt) return;
+    var rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    // 카드 주변(약간의 여백 포함) 안에서만 기울이고, 벗어나면 부드럽게 가운데로 돌아온다.
+    var pad = 28;
+    if (e.clientX < rect.left - pad || e.clientX > rect.right + pad ||
+        e.clientY < rect.top - pad || e.clientY > rect.bottom + pad) {
+      if (stage.classList.contains('is-tilting')) resetCardTilt();
+      return;
+    }
+
+    var nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    var ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+    nx = Math.max(-1, Math.min(1, nx));
+    ny = Math.max(-1, Math.min(1, ny));
+
+    var maxTilt = 14;
+    var rx = (-ny * maxTilt).toFixed(2) + 'deg';
+    var ry = (nx * maxTilt).toFixed(2) + 'deg';
+
+    tilt.style.setProperty('--rx', rx);
+    tilt.style.setProperty('--ry', ry);
+    tilt.style.setProperty('--mx', ((nx + 1) * 50).toFixed(1) + '%');
+    tilt.style.setProperty('--my', ((ny + 1) * 50).toFixed(1) + '%');
+    tilt.style.setProperty('--holo-angle', (120 + nx * 70).toFixed(0) + 'deg');
+    stage.classList.add('is-tilting');
+  }
+
+  function bindCardTilt() {
+    var modal = document.getElementById('card-modal');
+    if (!modal || cardTiltBound) return;
+    cardTiltBound = true;
+    modal.addEventListener('pointermove', onCardPointerMove, { passive: true });
+    modal.addEventListener('pointerleave', resetCardTilt, { passive: true });
+    modal.addEventListener('pointercancel', resetCardTilt, { passive: true });
+    modal.addEventListener('pointerup', function (e) {
+      if (e.pointerType && e.pointerType !== 'mouse') resetCardTilt();
+    }, { passive: true });
+  }
+
+  function openCardModal(cardId) {
+    var modal = document.getElementById('card-modal');
+    var content = document.getElementById('card-modal-content');
+    if (!modal || !content) return;
+    var card = findCard(cardId);
+    if (!card) {
+      toast('카드 정보를 찾을 수 없어요.', 'error');
+      return;
+    }
+
+    var id = card.id != null ? card.id : cardId;
+    var progress = getCardProgress(id);
+    var stats = getBoostedStats(card);
+    currentZoomCardId = id;
+
+    content.innerHTML = buildCardModalHTML(card, progress, stats);
+
+    if (!cardModalOpen) {
+      cardReturnFocus = document.activeElement;
+      cardModalOpen = true;
+      modal.hidden = false;
+      modal.classList.add('is-open');
+      lockScroll();
+    }
+    resetCardTilt();
+    bindCardTilt();
+    focusEl(document.getElementById('card-modal-close'));
+  }
+
+  function closeCardModal() {
+    var modal = document.getElementById('card-modal');
+    if (!modal || !cardModalOpen) return;
+    cardModalOpen = false;
+    currentZoomCardId = null;
+    modal.classList.remove('is-open');
+    modal.hidden = true;
+    resetCardTilt();
+    lockScroll();
+    focusEl(cardReturnFocus);
+    cardReturnFocus = null;
+  }
+
+  function goUpgradeFromCard() {
+    var cardId = currentZoomCardId;
+    safePlay('tap');
+    closeCardModal();
+    switchTab('upgrade');
+    if (cardId == null) return;
+    // 강화 탭이 카드 선택 훅을 제공하면 그 카드를 바로 선택해 준다.
+    try {
+      var upg = window.GameTabs && window.GameTabs.upgrade;
+      if (upg) {
+        if (typeof upg.focusCard === 'function') upg.focusCard(cardId);
+        else if (typeof upg.selectCard === 'function') upg.selectCard(cardId);
+        else if (typeof upg.setSelected === 'function') upg.setSelected(cardId);
+      }
+    } catch (e) {}
+  }
+
+  /* ── 탭 전환 & 렌더 ───────────────────────────── */
+
+  function renderTabFallback(main, name, message, isError) {
+    var meta = TAB_META[name] || { label: name, icon: '' };
+    main.classList.remove('tab-fade');
+    main.innerHTML =
+      '<section class="tab-fallback' + (isError ? ' is-error' : '') + '" role="status" aria-live="polite">' +
+        '<div class="tab-fallback-ico" aria-hidden="true">' + meta.icon + '</div>' +
+        '<h2 class="tab-fallback-title">' + escapeHtml(meta.label) + ' 화면</h2>' +
+        '<p class="tab-fallback-msg">' + escapeHtml(message) + '</p>' +
+        '<button type="button" class="btn btn-primary tab-fallback-retry" data-retry-tab="' + escapeHtml(name) + '">다시 시도</button>' +
+      '</section>';
+  }
+
+  function renderActiveTab(main, name) {
+    var mod = null;
+    try {
+      mod = window.GameTabs && window.GameTabs[name];
+    } catch (e) { mod = null; }
+
+    if (mod && typeof mod.render === 'function') {
+      try {
+        main.innerHTML = '';
+        main.classList.remove('has-fallback');
+        mod.render(main);
+        main.classList.remove('tab-fade');
+        void main.offsetWidth;
+        main.classList.add('tab-fade');
+        return true;
+      } catch (err) {
+        if (window.console && console.error) {
+          console.error('[엘레멘트 포켓] "' + name + '" 탭을 그리는 중 오류:', err);
+        }
+        main.classList.add('has-fallback');
+        renderTabFallback(main, name, '화면을 그리는 중 문제가 생겼어요. 다시 시도해 주세요.', true);
+        return false;
+      }
+    }
+
+    main.classList.add('has-fallback');
+    renderTabFallback(main, name, '화면을 준비하고 있어요… 잠시만 기다려 주세요.', false);
+
+    // 모듈이 조금 늦게 준비되는 경우를 위해 한 번 더 확인한다.
+    window.setTimeout(function () {
+      if (activeTab !== name) return;
+      var late = window.GameTabs && window.GameTabs[name];
+      var m = document.getElementById('main');
+      if (m && late && typeof late.render === 'function' && !cardModalOpen) {
+        renderActiveTab(m, name);
+      }
+    }, 700);
+    return false;
+  }
+
+  function switchTab(tabName, opts) {
+    opts = opts || {};
+    var name = TABS.indexOf(tabName) >= 0 ? tabName : 'gacha';
+    activeTab = name;
+    try { sessionStorage.setItem(STORAGE_TAB_KEY, name); } catch (e) {}
+
+    var btns = document.querySelectorAll('#bottom-nav [data-tab]');
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute('data-tab') === name;
+      btns[i].classList.toggle('is-active', on);
+      btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
+      btns[i].tabIndex = on ? 0 : -1;
+    }
+
+    var main = document.getElementById('main');
+    if (!main) return;
+    main.setAttribute('data-tab', name);
+
+    renderActiveTab(main, name);
+    refreshHeader();
+
+    if (!opts.keepScroll) {
+      try { window.scrollTo(0, 0); } catch (e) {}
+    }
+  }
+
+  /* ── 이벤트 바인딩 ────────────────────────────── */
+
+  function trapFocus(e, modal) {
+    if (!modal) return;
+    var nodes = modal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    var list = [];
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.offsetParent !== null || el === document.activeElement) list.push(el);
+    }
+    if (!list.length) { e.preventDefault(); return; }
+    var first = list[0];
+    var last = list[list.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !modal.contains(document.activeElement)) {
+        e.preventDefault();
+        focusEl(last);
+      }
+    } else {
+      if (document.activeElement === last || !modal.contains(document.activeElement)) {
+        e.preventDefault();
+        focusEl(first);
+      }
+    }
+  }
+
+  function onDocumentKeydown(e) {
+    if (e.key === 'Escape') {
+      if (cardModalOpen) { e.preventDefault(); closeCardModal(); return; }
+      if (missionsOpen) { e.preventDefault(); closeMissionsModal(); return; }
+    }
+    if (e.key === 'Tab') {
+      if (cardModalOpen) trapFocus(e, document.getElementById('card-modal'));
+      else if (missionsOpen) trapFocus(e, document.getElementById('missions-modal'));
+    }
+  }
+
+  function bindUI() {
+    // 하단 내비게이션
+    var nav = document.getElementById('bottom-nav');
+    if (nav) {
+      nav.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('[data-tab]') : null;
+        if (!btn) return;
+        var tab = btn.getAttribute('data-tab');
+        if (tab === activeTab) { safePlay('tap'); return; }
+        safePlay('tap');
+        switchTab(tab);
+      });
+      nav.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        var idx = TABS.indexOf(activeTab);
+        if (idx < 0) return;
+        e.preventDefault();
+        var nextIdx = (idx + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
+        var nextTab = TABS[nextIdx];
+        safePlay('tap');
+        switchTab(nextTab);
+        var nextBtn = nav.querySelector('[data-tab="' + nextTab + '"]');
+        focusEl(nextBtn);
+      });
+    }
+
+    // 헤더 버튼
+    var missionsBtn = document.getElementById('btn-missions');
+    if (missionsBtn) {
+      missionsBtn.addEventListener('click', function () {
+        safePlay('tap');
+        openMissionsModal();
+      });
+    }
+    var muteBtn = document.getElementById('btn-mute');
+    if (muteBtn) {
+      muteBtn.addEventListener('click', handleMuteToggle);
+    }
+
+    // 메인 컨텐츠: 재시도 버튼 위임
+    var main = document.getElementById('main');
+    if (main) {
+      main.addEventListener('click', function (e) {
+        var retry = e.target.closest ? e.target.closest('[data-retry-tab]') : null;
+        if (!retry) return;
+        safePlay('tap');
+        var t = retry.getAttribute('data-retry-tab');
+        if (TABS.indexOf(t) >= 0) renderActiveTab(main, t);
+      });
+    }
+
+    // 일일 미션 모달
+    var missionsModal = document.getElementById('missions-modal');
+    if (missionsModal) {
+      missionsModal.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('[data-missions-close]')) {
+          safePlay('tap');
+          closeMissionsModal();
+          return;
+        }
+        var claimBtn = e.target.closest ? e.target.closest('[data-claim]') : null;
+        if (claimBtn && !claimBtn.disabled) {
+          e.preventDefault();
+          claimBtn.disabled = true; // 빠른 두 번 탭 중복 수령 방지
+          claimMission(claimBtn.getAttribute('data-claim'));
+        }
+      });
+    }
+
+    // 카드 확대 모달
+    var cardModal = document.getElementById('card-modal');
+    if (cardModal) {
+      cardModal.addEventListener('click', function (e) {
+        var actionEl = e.target.closest ? e.target.closest('[data-zoom-action]') : null;
+        if (actionEl) {
+          var act = actionEl.getAttribute('data-zoom-action');
+          if (act === 'upgrade') { goUpgradeFromCard(); return; }
+          if (act === 'close') { safePlay('tap'); closeCardModal(); return; }
+        }
+        if (e.target.closest && e.target.closest('[data-card-close]')) {
+          safePlay('tap');
+          closeCardModal();
+        }
+      });
+    }
+
+    document.addEventListener('keydown', onDocumentKeydown);
+  }
+
+  /* ── 초기화 ───────────────────────────────────── */
+
+  function init() {
+    if (initialized) return;
+    initialized = true;
+
+    try {
+      if (window.GameState && typeof window.GameState.init === 'function') {
+        window.GameState.init();
+      }
+    } catch (e) {
+      if (window.console && console.error) console.error('[엘레멘트 포켓] GameState.init 오류:', e);
+    }
+
+    try {
+      if (window.GameState && typeof window.GameState.onChange === 'function') {
+        window.GameState.onChange(function () { refreshHeader(); });
+      }
+    } catch (e) {}
+
+    bindUI();
+    bindCardTilt();
+    updateMuteButton();
+
+    var savedTab = null;
+    try { savedTab = sessionStorage.getItem(STORAGE_TAB_KEY); } catch (e) {}
+    if (TABS.indexOf(savedTab) < 0) savedTab = 'gacha';
+
+    switchTab(savedTab);
+    refreshHeader();
+    document.documentElement.classList.add('app-ready');
+  }
+
+  /* ── 공개 API ────────────────────────────────── */
+
+  window.GameUI = {
+    toast: toast,
+    openCardModal: openCardModal,
+    closeCardModal: closeCardModal,
+    switchTab: switchTab,
+    refreshHeader: refreshHeader,
+    openMissionsModal: openMissionsModal
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
