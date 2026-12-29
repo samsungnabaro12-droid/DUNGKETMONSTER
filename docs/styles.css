@@ -2743,3 +2743,24 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
 .top-btn-lobby-label {
   line-height: 1;
 }
+
+/* ── v1.3 첫 화면(타이틀 포스터) 우측 하단 버전 표시 ── */
+.ep-title-ver {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 6;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(229, 193, 108, 0.78);
+  background: rgba(10, 16, 30, 0.78);
+  color: #ffeab0;
+  font-family: 'Cinzel', 'Barlow Condensed', 'Pretendard', serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  user-select: none;
+}
