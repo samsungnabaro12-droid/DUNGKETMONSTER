@@ -792,6 +792,14 @@
     var name = TABS.indexOf(tabName) >= 0 ? tabName : 'gacha';
     activeTab = name;
     try { sessionStorage.setItem(STORAGE_TAB_KEY, name); } catch (e) {}
+    try {
+      if (window.GameAudio && typeof window.GameAudio.playBgm === 'function') {
+        var lobEl = document.getElementById('ep-lobby');
+        if (!lobEl || lobEl.hidden || lobEl.classList.contains('is-hide')) {
+          window.GameAudio.playBgm(name === 'battle' ? 'battle' : 'lobby');
+        }
+      }
+    } catch (e) {}
 
     var btns = document.querySelectorAll('#bottom-nav [data-tab]');
     for (var i = 0; i < btns.length; i++) {
@@ -920,20 +928,37 @@
     // 로비 화면 버튼
     var lobbyEl = document.getElementById('ep-lobby');
     if (lobbyEl) {
+      updateLobbyBgmBtn();
       startLobbyTips();
       lobbyEl.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('#lobby-btn-bgm')) {
+          var bgmOff = false;
+          try {
+            if (window.GameAudio && typeof window.GameAudio.toggleBgmMute === 'function') {
+              bgmOff = !!window.GameAudio.toggleBgmMute();
+            }
+          } catch (err) {}
+          updateLobbyBgmBtn();
+          toast(bgmOff ? '배경음악을 껐어요.' : '배경음악을 켰어요.', 'info');
+          return;
+        }
         if (e.target.closest && e.target.closest('#ep-lobby-tip')) {
-          safePlay('tap');
+          safePlay('tip');
           showLobbyTip(true);
           startLobbyTips();
           return;
         }
         var goBtn = e.target.closest ? e.target.closest('[data-lobby-go]') : null;
         if (goBtn) {
-          safePlay('tap');
+          safePlay('whoosh');
           var targetTab = goBtn.getAttribute('data-lobby-go');
           closeLobby();
           if (TABS.indexOf(targetTab) >= 0) switchTab(targetTab);
+          try {
+            if (window.GameAudio && typeof window.GameAudio.playBgm === 'function') {
+              window.GameAudio.playBgm(targetTab === 'battle' ? 'battle' : 'lobby');
+            }
+          } catch (err) {}
           return;
         }
         if (e.target.closest && e.target.closest('#lobby-btn-updates')) {
@@ -1067,6 +1092,10 @@
         {
           heading: '4. 로비 얼굴 10초 훈수 말풍선 추가',
           desc: '로비 메달리온 아래 말풍선이 10초마다 바뀌며 덱·배틀·뽑기 팁과 훈수를 들려줘요. 탭하면 다음 훈수를 바로 볼 수 있어요.'
+        },
+        {
+          heading: '5. 오리지널 브금 2종 & 효과음 전면 업그레이드',
+          desc: '직접 만든 로비·메뉴 브금과 배틀 전용 브금(자동 전환·덕킹)을 추가하고, 게임 시작·말풍선·강타격·화면 전환·오류 등 효과음을 대폭 강화했어요.'
         }
       ]
     },
@@ -1240,13 +1269,33 @@
     }
   }
 
+  function updateLobbyBgmBtn() {
+    var b = document.getElementById('lobby-btn-bgm');
+    if (!b) return;
+    var off = false;
+    try {
+      if (window.GameAudio && typeof window.GameAudio.isBgmMuted === 'function') {
+        off = !!window.GameAudio.isBgmMuted();
+      }
+    } catch (e) {}
+    b.textContent = off ? '브금 OFF' : '브금 ON';
+    b.setAttribute('aria-pressed', off ? 'true' : 'false');
+    b.classList.toggle('is-muted', off);
+  }
+
   function openLobby() {
     var el = document.getElementById('ep-lobby');
     if (!el) return;
     refreshHeader();
+    updateLobbyBgmBtn();
     el.hidden = false;
     el.classList.remove('is-hide');
     startLobbyTips();
+    try {
+      if (window.GameAudio && typeof window.GameAudio.playBgm === 'function') {
+        window.GameAudio.playBgm('lobby');
+      }
+    } catch (e) {}
   }
 
   function closeLobby() {

@@ -13,14 +13,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Serif+KR:wght@600;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1.2.7">
+  <link rel="stylesheet" href="styles.css?v=1.2.10">
 </head>
 <body>
   <!-- ── 게임 시작 타이틀 화면 ── -->
   <div id="ep-title-screen" class="ep-title-screen" role="dialog" aria-label="둥켓몬 카드게임 타이틀">
     <div class="ep-title-art" id="ep-title-art">
       <img class="ep-title-poster" src="assets/title-screen.jpg" alt="둥켓몬 카드게임 공식 포스터" draggable="false">
-      <button type="button" id="ep-start-btn" class="ep-start-btn" onclick="var el=document.getElementById('ep-title-screen');if(el){el.classList.add('is-hide');setTimeout(function(){el.remove();},380);}">게임 시작</button>
+      <button type="button" id="ep-start-btn" class="ep-start-btn" onclick="try{if(window.GameAudio){window.GameAudio.play('start');window.GameAudio.playBgm('lobby');}}catch(e){}var el=document.getElementById('ep-title-screen');if(el){el.classList.add('is-hide');setTimeout(function(){el.remove();},380);}">게임 시작</button>
     </div>
   </div>
   <script>
@@ -43,6 +43,7 @@
         <div class="ep-lobby-bar">
           <span class="ep-lobby-brand">둥켓몬 카드게임</span>
           <div class="ep-lobby-top-actions">
+            <button type="button" class="ep-lobby-chip" id="lobby-btn-bgm" aria-pressed="false" title="배경음악 켜기/끄기">브금 ON</button>
             <button type="button" class="ep-lobby-chip ep-lobby-chip--gold" id="lobby-btn-updates">업데이트</button>
             <button type="button" class="ep-lobby-chip" id="lobby-btn-missions">미션</button>
           </div>
@@ -244,13 +245,13 @@
   <script src="cards.js?v=1.2"></script>
   <script src="cards-v12.js?v=1.2"></script>
   <script src="state.js"></script>
-  <script src="audio.js"></script>
+  <script src="audio.js?v=1.2.10"></script>
   <script src="tab-gacha.js?v=1.2.2"></script>
   <script src="tab-dex.js"></script>
   <script src="tab-upgrade.js?v=1.2.3"></script>
   <script src="tab-battle.js?v=1.2.3"></script>
   <script src="tab-deck.js?v=1.2.3"></script>
-  <script src="app.js?v=1.2.9"></script>
+  <script src="app.js?v=1.2.10"></script>
   <script src="pvp.js"></script>
   <script src="features.js"></script>
 </body>

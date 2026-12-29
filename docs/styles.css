@@ -2563,6 +2563,11 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
   border-color: rgba(212, 168, 75, 0.68);
   color: #fde68a;
 }
+.ep-lobby-chip.is-muted {
+  opacity: 0.58;
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #94a3b8;
+}
 .ep-lobby-res {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

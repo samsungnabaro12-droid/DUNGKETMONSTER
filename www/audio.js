@@ -1,28 +1,157 @@
-/* 엘레멘트 포켓 — Web Audio 효과음 신디사이저 (외부 오디오 파일 없음)
- * 노출: window.GameAudio = { play(name), toggleMute(), isMuted() }
- * 지원 효과음: 'tap', 'rip', 'flip', 'rare', 'hit', 'ko', 'evolve', 'upgrade', 'win', 'lose', 'coin'
- * AudioContext 미지원 환경에서는 조용히 무음으로 동작한다.
+/* 둥켓몬 카드게임 — 오리지널 BGM + Web Audio 효과음 엔진 (v1.2)
+ * 노출: window.GameAudio = { play, toggleMute, isMuted, playBgm, stopBgm, toggleBgmMute, isBgmMuted, getCurrentBgm }
+ * 지원 BGM: 'lobby' (assets/bgm-lobby.mp3), 'battle' (assets/bgm-battle.mp3)
+ * 지원 효과음: 'tap', 'rip', 'flip', 'rare', 'hit', 'crit', 'ko', 'evolve', 'upgrade', 'win', 'lose', 'coin', 'start', 'tip', 'whoosh', 'error'
  */
 (function () {
   'use strict';
 
   var STORAGE_KEY = 'ep_muted';
+  var BGM_STORAGE_KEY = 'ep_bgm_muted';
   var AudioCtor = (typeof window !== 'undefined') && (window.AudioContext || window.webkitAudioContext) || null;
 
   var ctx = null;
   var master = null;
   var noiseBuffer = null;
   var muted = false;
+  var bgmMuted = false;
 
-  try {
-    muted = localStorage.getItem(STORAGE_KEY) === '1';
-  } catch (e) {
-    muted = false;
-  }
+  try { muted = localStorage.getItem(STORAGE_KEY) === '1'; } catch (e) { muted = false; }
+  try { bgmMuted = localStorage.getItem(BGM_STORAGE_KEY) === '1'; } catch (e) { bgmMuted = false; }
 
   function persistMuted() {
     try { localStorage.setItem(STORAGE_KEY, muted ? '1' : '0'); } catch (e) {}
   }
+  function persistBgmMuted() {
+    try { localStorage.setItem(BGM_STORAGE_KEY, bgmMuted ? '1' : '0'); } catch (e) {}
+  }
+
+  /* ── BGM 컨트롤러 (오리지널 MP3 루프 + 페이드 + 덕킹) ── */
+
+  var BGM_TRACKS = {
+    lobby: 'assets/bgm-lobby.mp3?v=1.2.10',
+    battle: 'assets/bgm-battle.mp3?v=1.2.10'
+  };
+  var BGM_BASE_VOL = 0.34;
+  var bgmEls = {};
+  var currentTrack = null;
+  var desiredTrack = 'lobby';
+  var duckTimer = null;
+  var fadeTimers = {};
+
+  function getBgmEl(name) {
+    if (bgmEls[name]) return bgmEls[name];
+    if (typeof Audio === 'undefined' || !BGM_TRACKS[name]) return null;
+    try {
+      var el = new Audio(BGM_TRACKS[name]);
+      el.loop = true;
+      el.preload = 'auto';
+      el.volume = 0;
+      bgmEls[name] = el;
+      return el;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function clearFade(name) {
+    if (fadeTimers[name]) {
+      window.clearInterval(fadeTimers[name]);
+      fadeTimers[name] = null;
+    }
+  }
+
+  function fadeEl(name, el, targetVol, durationMs, stopAfter) {
+    if (!el) return;
+    clearFade(name);
+    var startVol = el.volume;
+    var steps = Math.max(1, Math.round(durationMs / 25));
+    var step = 0;
+    fadeTimers[name] = window.setInterval(function () {
+      step++;
+      var ratio = Math.min(1, step / steps);
+      var v = startVol + (targetVol - startVol) * ratio;
+      try { el.volume = Math.max(0, Math.min(1, v)); } catch (e) {}
+      if (ratio >= 1) {
+        clearFade(name);
+        if (stopAfter && targetVol <= 0.001) {
+          try { el.pause(); } catch (e) {}
+        }
+      }
+    }, 25);
+  }
+
+  function duckBgm(ms) {
+    if (muted || bgmMuted || !currentTrack) return;
+    var el = bgmEls[currentTrack];
+    if (!el || el.paused) return;
+    fadeEl(currentTrack, el, BGM_BASE_VOL * 0.28, 120, false);
+    if (duckTimer) window.clearTimeout(duckTimer);
+    duckTimer = window.setTimeout(function () {
+      duckTimer = null;
+      if (!muted && !bgmMuted && currentTrack && bgmEls[currentTrack]) {
+        fadeEl(currentTrack, bgmEls[currentTrack], BGM_BASE_VOL, 380, false);
+      }
+    }, ms || 900);
+  }
+
+  function playBgm(name) {
+    var track = BGM_TRACKS[name] ? name : 'lobby';
+    desiredTrack = track;
+    if (muted || bgmMuted) return false;
+
+    if (currentTrack && currentTrack !== track && bgmEls[currentTrack]) {
+      fadeEl(currentTrack, bgmEls[currentTrack], 0, 280, true);
+    }
+
+    var el = getBgmEl(track);
+    if (!el) return false;
+    currentTrack = track;
+
+    try {
+      if (el.paused) {
+        var p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(function () {});
+        }
+      }
+      fadeEl(track, el, BGM_BASE_VOL, 360, false);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function stopBgm() {
+    if (duckTimer) { window.clearTimeout(duckTimer); duckTimer = null; }
+    for (var k in bgmEls) {
+      if (Object.prototype.hasOwnProperty.call(bgmEls, k) && bgmEls[k]) {
+        fadeEl(k, bgmEls[k], 0, 220, true);
+      }
+    }
+    currentTrack = null;
+  }
+
+  function toggleBgmMute() {
+    bgmMuted = !bgmMuted;
+    persistBgmMuted();
+    if (bgmMuted) {
+      stopBgm();
+    } else if (!muted) {
+      playBgm(desiredTrack || 'lobby');
+    }
+    return bgmMuted;
+  }
+
+  function isBgmMuted() {
+    return bgmMuted || muted;
+  }
+
+  function getCurrentBgm() {
+    return desiredTrack;
+  }
+
+  /* ── Web Audio SFX 신디사이저 ─────────────────── */
 
   function getCtx() {
     if (muted || !AudioCtor) return null;
@@ -30,12 +159,11 @@
       try {
         ctx = new AudioCtor();
         master = ctx.createGain();
-        master.gain.value = 0.55;
+        master.gain.value = 0.62;
         if (typeof ctx.createDynamicsCompressor === 'function') {
-          // 여러 효과음이 겹쳐도 찌그러지지 않게 가벼운 컴프레서를 둔다.
           var comp = ctx.createDynamicsCompressor();
-          comp.threshold.value = -16;
-          comp.knee.value = 18;
+          comp.threshold.value = -15;
+          comp.knee.value = 16;
           comp.ratio.value = 5;
           comp.attack.value = 0.003;
           comp.release.value = 0.2;
@@ -59,8 +187,6 @@
   function now() {
     return ctx ? ctx.currentTime : 0;
   }
-
-  /* ── 기본 신스 헬퍼 ───────────────────────────── */
 
   function tone(opt) {
     if (!ctx || !master) return;
@@ -141,8 +267,6 @@
     };
   }
 
-  /* ── 효과음 정의 ─────────────────────────────── */
-
   var NOTE = {
     C4: 261.63, E4: 329.63, G4: 392.0,
     A4: 440.0, B4: 493.88,
@@ -151,116 +275,154 @@
   };
 
   var sounds = {
-    // 가벼운 UI 탭
+    // 깔끔한 UI 탭
     tap: function () {
-      tone({ freq: 620, to: 880, type: 'sine', dur: 0.075, vol: 0.16, attack: 0.004 });
-      tone({ freq: 1320, type: 'triangle', dur: 0.035, vol: 0.05, attack: 0.002 });
+      tone({ freq: 660, to: 940, type: 'sine', dur: 0.07, vol: 0.16, attack: 0.003 });
+      tone({ freq: 1420, type: 'triangle', dur: 0.032, vol: 0.055, attack: 0.002 });
     },
 
-    // 팩 뜯기 (지퍼가 찢어지는 질감 + 반짝 상승음)
+    // 게임 시작 팡파레 코드
+    start: function () {
+      var seq = [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ freq: seq[i], type: 'triangle', t: i * 0.055, dur: 0.45, vol: 0.16, attack: 0.006 });
+        tone({ freq: seq[i] * 2, type: 'sine', t: i * 0.055, dur: 0.35, vol: 0.05, attack: 0.008 });
+      }
+      noise({ dur: 0.35, vol: 0.05, filter: 'highpass', freq: 5200, t: 0.12, attack: 0.06 });
+    },
+
+    // 로비 훈수 말풍선 톡
+    tip: function () {
+      tone({ freq: 587.33, to: 880, type: 'sine', dur: 0.08, vol: 0.12, attack: 0.004 });
+      tone({ freq: 1046.5, type: 'triangle', t: 0.05, dur: 0.09, vol: 0.08, attack: 0.004 });
+    },
+
+    // 화면 전환 스우시
+    whoosh: function () {
+      noise({ dur: 0.16, vol: 0.09, filter: 'bandpass', freq: 900, to: 2800, q: 1.6, attack: 0.02 });
+    },
+
+    // 차단/오류 부드러운 알림음
+    error: function () {
+      tone({ freq: 240, to: 180, type: 'sawtooth', dur: 0.12, vol: 0.08, attack: 0.005 });
+      tone({ freq: 200, to: 150, type: 'sawtooth', t: 0.11, dur: 0.14, vol: 0.07, attack: 0.005 });
+    },
+
+    // 팩 뜯기 (실물 은박 지퍼 질감 + 상승 반짝음)
     rip: function () {
-      noise({ dur: 0.34, vol: 0.26, filter: 'bandpass', freq: 520, to: 4400, q: 1.4, attack: 0.06 });
-      noise({ dur: 0.16, vol: 0.14, filter: 'highpass', freq: 2400, t: 0.18, attack: 0.01 });
-      tone({ freq: 220, to: 660, type: 'sawtooth', dur: 0.3, vol: 0.05, attack: 0.05 });
-      tone({ freq: 880, to: 1320, type: 'triangle', t: 0.25, dur: 0.14, vol: 0.12, attack: 0.01 });
+      noise({ dur: 0.36, vol: 0.28, filter: 'bandpass', freq: 540, to: 4800, q: 1.5, attack: 0.05 });
+      noise({ dur: 0.18, vol: 0.16, filter: 'highpass', freq: 2600, t: 0.18, attack: 0.01 });
+      tone({ freq: 220, to: 720, type: 'sawtooth', dur: 0.32, vol: 0.06, attack: 0.05 });
+      tone({ freq: 920, to: 1480, type: 'triangle', t: 0.25, dur: 0.16, vol: 0.14, attack: 0.01 });
     },
 
     // 카드 뒤집기
     flip: function () {
-      tone({ freq: 520, to: 920, type: 'triangle', dur: 0.085, vol: 0.15, attack: 0.004 });
-      noise({ dur: 0.05, vol: 0.07, filter: 'highpass', freq: 3000, attack: 0.002 });
+      tone({ freq: 540, to: 980, type: 'triangle', dur: 0.085, vol: 0.16, attack: 0.004 });
+      noise({ dur: 0.055, vol: 0.08, filter: 'highpass', freq: 3200, attack: 0.002 });
     },
 
-    // 희귀 카드 등장 (반짝이는 아르페지오)
+    // 희귀 카드(SR/UR/EX) 등장
     rare: function () {
-      var notes = [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.E6];
+      duckBgm(1100);
+      var notes = [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.E6, NOTE.G6];
       for (var i = 0; i < notes.length; i++) {
-        tone({ freq: notes[i], type: 'triangle', t: i * 0.065, dur: 0.32, vol: 0.15, attack: 0.006 });
-        tone({ freq: notes[i] * 2, type: 'sine', t: i * 0.065, dur: 0.26, vol: 0.06, attack: 0.006 });
+        tone({ freq: notes[i], type: 'triangle', t: i * 0.06, dur: 0.38, vol: 0.16, attack: 0.006 });
+        tone({ freq: notes[i] * 2, type: 'sine', t: i * 0.06, dur: 0.3, vol: 0.06, attack: 0.006 });
       }
-      noise({ dur: 0.5, vol: 0.06, filter: 'highpass', freq: 5200, t: 0.05, attack: 0.08 });
+      noise({ dur: 0.55, vol: 0.07, filter: 'highpass', freq: 5400, t: 0.06, attack: 0.08 });
     },
 
-    // 타격
+    // 일반 타격
     hit: function () {
-      tone({ freq: 170, to: 55, type: 'square', dur: 0.14, vol: 0.2, attack: 0.003, slide: 0.12 });
-      noise({ dur: 0.11, vol: 0.24, filter: 'lowpass', freq: 1400, attack: 0.002 });
+      tone({ freq: 185, to: 52, type: 'square', dur: 0.15, vol: 0.22, attack: 0.003, slide: 0.12 });
+      noise({ dur: 0.12, vol: 0.26, filter: 'lowpass', freq: 1500, attack: 0.002 });
+    },
+
+    // 약점/크리티컬 강타격
+    crit: function () {
+      tone({ freq: 220, to: 42, type: 'sawtooth', dur: 0.22, vol: 0.24, attack: 0.002, slide: 0.16 });
+      tone({ freq: 980, to: 1560, type: 'triangle', t: 0.02, dur: 0.18, vol: 0.14, attack: 0.004 });
+      noise({ dur: 0.18, vol: 0.28, filter: 'bandpass', freq: 2200, to: 650, q: 1.1, attack: 0.002 });
     },
 
     // 기절 (KO)
     ko: function () {
-      tone({ freq: 420, to: 70, type: 'sawtooth', dur: 0.42, vol: 0.18, attack: 0.006 });
-      tone({ freq: 210, to: 45, type: 'square', dur: 0.5, vol: 0.12, attack: 0.01 });
-      noise({ dur: 0.32, vol: 0.18, filter: 'lowpass', freq: 800, to: 140, attack: 0.005 });
+      duckBgm(850);
+      tone({ freq: 440, to: 68, type: 'sawtooth', dur: 0.44, vol: 0.2, attack: 0.006 });
+      tone({ freq: 210, to: 42, type: 'square', dur: 0.52, vol: 0.14, attack: 0.01 });
+      noise({ dur: 0.35, vol: 0.22, filter: 'lowpass', freq: 900, to: 120, attack: 0.005 });
     },
 
-    // 진화 (상승 스윕 + 화음)
+    // 진화
     evolve: function () {
-      tone({ freq: 330, to: 1320, type: 'triangle', dur: 0.32, vol: 0.13, attack: 0.02, slide: 0.28 });
+      duckBgm(950);
+      tone({ freq: 330, to: 1320, type: 'triangle', dur: 0.34, vol: 0.14, attack: 0.02, slide: 0.28 });
       var notes = [NOTE.E5, 830.61, NOTE.C6, NOTE.E6];
       for (var i = 0; i < notes.length; i++) {
-        tone({ freq: notes[i], type: 'sine', t: 0.16 + i * 0.06, dur: 0.42, vol: 0.13, attack: 0.01 });
+        tone({ freq: notes[i], type: 'sine', t: 0.16 + i * 0.06, dur: 0.44, vol: 0.14, attack: 0.01 });
       }
-      noise({ dur: 0.45, vol: 0.08, filter: 'highpass', freq: 4000, t: 0.05, attack: 0.1 });
+      noise({ dur: 0.48, vol: 0.09, filter: 'highpass', freq: 4200, t: 0.05, attack: 0.1 });
     },
 
     // 카드 강화 성공
     upgrade: function () {
       var notes = [NOTE.E5, NOTE.B5, NOTE.E6, NOTE.G6];
       for (var i = 0; i < notes.length; i++) {
-        tone({ freq: notes[i], type: 'triangle', t: i * 0.07, dur: 0.36, vol: 0.15, attack: 0.005 });
+        tone({ freq: notes[i], type: 'triangle', t: i * 0.07, dur: 0.38, vol: 0.16, attack: 0.005 });
       }
-      tone({ freq: NOTE.G6, type: 'sine', t: 0.3, dur: 0.5, vol: 0.07, attack: 0.02 });
-      noise({ dur: 0.4, vol: 0.06, filter: 'highpass', freq: 5600, t: 0.1, attack: 0.08 });
+      tone({ freq: NOTE.G6, type: 'sine', t: 0.3, dur: 0.52, vol: 0.08, attack: 0.02 });
+      noise({ dur: 0.42, vol: 0.065, filter: 'highpass', freq: 5800, t: 0.1, attack: 0.08 });
     },
 
     // 승리 팡파레
     win: function () {
+      duckBgm(1600);
       var seq = [
         [NOTE.C5, 0], [NOTE.E5, 0.11], [NOTE.G5, 0.22], [NOTE.C6, 0.36],
         [NOTE.E6, 0.5], [NOTE.C6, 0.62], [NOTE.G6, 0.72]
       ];
       for (var i = 0; i < seq.length; i++) {
         var last = i === seq.length - 1;
-        tone({ freq: seq[i][0], type: 'triangle', t: seq[i][1], dur: last ? 0.75 : 0.3, vol: 0.16, attack: 0.008 });
-        tone({ freq: seq[i][0] / 2, type: 'sine', t: seq[i][1], dur: last ? 0.7 : 0.28, vol: 0.07, attack: 0.01 });
+        tone({ freq: seq[i][0], type: 'triangle', t: seq[i][1], dur: last ? 0.8 : 0.3, vol: 0.17, attack: 0.008 });
+        tone({ freq: seq[i][0] / 2, type: 'sine', t: seq[i][1], dur: last ? 0.75 : 0.28, vol: 0.08, attack: 0.01 });
       }
       noise({ dur: 0.6, vol: 0.06, filter: 'highpass', freq: 5000, t: 0.4, attack: 0.1 });
     },
 
-    // 패배 (단조 하강)
+    // 패배
     lose: function () {
+      duckBgm(1400);
       var seq = [[NOTE.G4, 0], [NOTE.E4, 0.18], [NOTE.C4, 0.36], [196.0, 0.58]];
       for (var i = 0; i < seq.length; i++) {
         var last = i === seq.length - 1;
-        tone({ freq: seq[i][0], type: 'triangle', t: seq[i][1], dur: last ? 0.7 : 0.3, vol: 0.15, attack: 0.015 });
-        tone({ freq: seq[i][0] / 2, type: 'sine', t: seq[i][1], dur: last ? 0.7 : 0.32, vol: 0.09, attack: 0.02 });
+        tone({ freq: seq[i][0], type: 'triangle', t: seq[i][1], dur: last ? 0.72 : 0.3, vol: 0.16, attack: 0.015 });
+        tone({ freq: seq[i][0] / 2, type: 'sine', t: seq[i][1], dur: last ? 0.72 : 0.32, vol: 0.09, attack: 0.02 });
       }
     },
 
-    // 코인/보상 획득 (반짝 두 번)
+    // 코인/보상 획득
     coin: function () {
-      tone({ freq: NOTE.B5, type: 'triangle', dur: 0.09, vol: 0.16, attack: 0.002 });
-      tone({ freq: NOTE.E6, type: 'triangle', t: 0.075, dur: 0.28, vol: 0.16, attack: 0.002 });
-      tone({ freq: 1975.53, type: 'sine', t: 0.075, dur: 0.22, vol: 0.07, attack: 0.002 });
+      tone({ freq: NOTE.B5, type: 'triangle', dur: 0.09, vol: 0.17, attack: 0.002 });
+      tone({ freq: NOTE.E6, type: 'triangle', t: 0.075, dur: 0.3, vol: 0.17, attack: 0.002 });
+      tone({ freq: 1975.53, type: 'sine', t: 0.075, dur: 0.22, vol: 0.075, attack: 0.002 });
     }
   };
 
-  // 다른 모듈이 쓸 수도 있는 별칭들
   var aliases = {
     click: 'tap',
     select: 'tap',
     pack: 'rip',
     reveal: 'flip',
     attack: 'hit',
+    weak: 'crit',
     faint: 'ko',
     levelup: 'upgrade',
     reward: 'coin',
     victory: 'win',
-    defeat: 'lose'
+    defeat: 'lose',
+    switch: 'whoosh'
   };
-
-  /* ── 공개 API ────────────────────────────────── */
 
   function play(name) {
     if (muted || !AudioCtor) return false;
@@ -279,9 +441,11 @@
   function toggleMute() {
     muted = !muted;
     persistMuted();
-    if (!muted) {
-      // 켜짐 확인용 짧은 탭음
+    if (muted) {
+      stopBgm();
+    } else {
       play('tap');
+      if (!bgmMuted) playBgm(desiredTrack || 'lobby');
     }
     return muted;
   }
@@ -290,20 +454,31 @@
     return muted;
   }
 
-  // 첫 사용자 제스처 때 AudioContext 잠금 해제를 도와준다.
+  // 첫 사용자 제스처에서 오디오 & BGM 자동 잠금 해제
   try {
     if (typeof window.addEventListener === 'function') {
-      window.addEventListener('pointerdown', function () {
-        if (!muted && ctx && ctx.state === 'suspended') {
-          try { ctx.resume(); } catch (e) {}
+      var unlockOnce = function () {
+        if (!muted) {
+          if (ctx && ctx.state === 'suspended') {
+            try { ctx.resume(); } catch (e) {}
+          }
+          if (!bgmMuted && !currentTrack) {
+            playBgm(desiredTrack || 'lobby');
+          }
         }
-      }, { passive: true });
+      };
+      window.addEventListener('pointerdown', unlockOnce, { passive: true });
     }
   } catch (e) {}
 
   window.GameAudio = {
     play: play,
     toggleMute: toggleMute,
-    isMuted: isMuted
+    isMuted: isMuted,
+    playBgm: playBgm,
+    stopBgm: stopBgm,
+    toggleBgmMute: toggleBgmMute,
+    isBgmMuted: isBgmMuted,
+    getCurrentBgm: getCurrentBgm
   };
 })();
