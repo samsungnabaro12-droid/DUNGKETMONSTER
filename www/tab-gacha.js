@@ -2059,20 +2059,6 @@
     clearCutIns();
     view = 'reveal';
     clearTimers();
-    // 5장 단일 팩을 열었으면 원더 픽에 공개 (친구가 1장 뽑아 갈 수 있음)
-    if (!reveal.isTenPull && items.length === 5) {
-      try {
-        var ids = [];
-        for (var w = 0; w < items.length; w++) {
-          if (items[w].card && items[w].card.id) ids.push(items[w].card.id);
-        }
-        var gf = window.GameFeatures;
-        if (ids.length === 5 && gf && typeof gf.publishWonderPick === 'function') {
-          var pub = gf.publishWonderPick(ids);
-          if (pub && typeof pub.catch === 'function') pub.catch(function () {});
-        }
-      } catch (ePub) { /* 원더 픽 게시 실패는 뽑기 흐름을 막지 않음 */ }
-    }
     draw();
     scrollToTop();
   }

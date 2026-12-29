@@ -63,22 +63,18 @@
   }
 
   var BAR_BUTTONS = [
-    { id: 'trade', label: '교환', icon: 'swap' },
-    { id: 'wonder', label: '원더 픽', icon: 'wonder' },
     { id: 'decks', label: '덱 슬롯', icon: 'layers' },
     { id: 'history', label: '전적', icon: 'history' }
   ];
 
   var PANES = [
-    { id: 'trade', label: '교환', icon: 'swap', title: '카드 교환', sub: '친구와 1:1로 카드를 맞바꿔요. 교환을 등록하거나 친구의 교환을 수락하세요.' },
-    { id: 'wonder', label: '원더 픽', icon: 'wonder', title: '원더 픽', sub: '친구가 뽑은 5장 팩 중 1장을 골라 내 컬렉션에 바로 추가해요.' },
     { id: 'decks', label: '덱 슬롯', icon: 'layers', title: '덱 슬롯', sub: '현재 덱을 20개 슬롯에 저장해 두고 언제든 불러오세요.' },
     { id: 'history', label: '전적', icon: 'history', title: '배틀 전적', sub: '최근 20경기의 승패·스코어·MVP를 기록해요.' },
     { id: 'ach', label: '업적/칭호', icon: 'medal', title: '업적 & 칭호', sub: '배틀·수집·강화 기록으로 칭호를 해금하고 하나를 장착하세요.', dot: 'ach' },
     { id: 'dex', label: '도감 보상', icon: 'gift', title: '도감 완성 보상', sub: '도감을 30%·50%·80%·100% 채우면 티켓과 강화 가루를 드려요.', dot: 'dex' },
     { id: 'checkin', label: '출석', icon: 'calendar', title: '7일 출석 보드', sub: '하루 한 번 출석하고 Day 7까지 보상을 챙기세요.', dot: 'checkin' }
   ];
-  var PANE_IDS = ['trade', 'wonder', 'decks', 'history', 'ach', 'dex', 'checkin'];
+  var PANE_IDS = ['decks', 'history', 'ach', 'dex', 'checkin'];
 
   var RARITY_LABEL = { C: '일반', R: '레어', SR: '홀로', UR: 'EX' };
   var RARITY_RANK = { UR: 3, SR: 2, R: 1, C: 0 };
@@ -148,7 +144,7 @@
    * ====================================================================== */
   var ST = {
     open: false,
-    pane: 'trade',
+    pane: 'decks',
     busy: false,
     nick: ''
   };
@@ -536,6 +532,8 @@
     var key = ids.join('|');
     var now = Date.now();
     if (key === pub.lastKey && now - pub.lastAt < 8000) return Promise.resolve({ ok: true, skipped: true });
+    // v1.2: 원더 픽(겟 챌린지) 삭제 — no-op
+    return Promise.resolve({ ok: true, skipped: true });
     if (now - pub.lastAt < 1500) return Promise.resolve({ ok: true, skipped: true });
     pub.lastKey = key;
     pub.lastAt = now;
@@ -620,7 +618,7 @@
     var css = [
       '/* ── features.js scoped styles ── */',
       '#ep-feat-bar{position:sticky;top:var(--epf-topbar-h,0px);z-index:95;background:linear-gradient(180deg,rgba(17,26,46,.97) 0%,rgba(10,16,30,.95) 100%);border-bottom:1.5px solid rgba(229,193,108,.32);box-shadow:0 5px 16px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.08);}',
-      '#ep-feat-bar .epf-bar-inner{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:980px;margin:0 auto;padding:7px 10px;}',
+      '#ep-feat-bar .epf-bar-inner{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:980px;margin:0 auto;padding:7px 10px;}',
       '.epf-bar-btn{position:relative;display:flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:0 4px;border-radius:11px;border:1.5px solid rgba(229,193,108,.42);background:linear-gradient(180deg,#263656 0%,#131d33 100%);color:#f7e7ba;font-family:\'Do Hyeon\',\'Pretendard\',sans-serif;font-size:13px;letter-spacing:.02em;line-height:1;box-shadow:0 3px 0 rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.18);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}',
       '.epf-bar-btn svg{width:15px;height:15px;flex:none;}',
       '.epf-bar-btn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.12);}',
@@ -868,7 +866,7 @@
     var bar = document.createElement('div');
     bar.id = BAR_ID;
     bar.setAttribute('role', 'navigation');
-    bar.setAttribute('aria-label', '카드 교환 · 원더 픽 · 덱 슬롯 · 전적');
+    bar.setAttribute('aria-label', '덱 슬롯 · 전적');
     var inner = '<div class="epf-bar-inner">';
     for (var i = 0; i < BAR_BUTTONS.length; i++) {
       var b = BAR_BUTTONS[i];
@@ -932,7 +930,7 @@
   function openHub(pane) {
     mountModal();
     ST.open = true;
-    ST.pane = PANE_IDS.indexOf(pane) >= 0 ? pane : 'trade';
+    ST.pane = PANE_IDS.indexOf(pane) >= 0 ? pane : 'decks';
     var ps = PANE_STATE[ST.pane];
     if (ps) { ps.msg = null; if ('error' in ps) ps.error = ''; }
     if (ST.pane === 'ach') markAchSeen();
