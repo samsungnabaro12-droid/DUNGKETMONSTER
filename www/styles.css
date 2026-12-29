@@ -2711,6 +2711,35 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
   cursor: pointer;
 }
 .top-btn-lobby {
-  border-color: rgba(147, 197, 253, 0.45) !important;
-  color: #dbeafe !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  width: auto !important;
+  min-width: 72px !important;
+  height: 36px !important;
+  padding: 0 13px !important;
+  border-radius: 999px !important;
+  border: 1.5px solid #fff3c4 !important;
+  background: linear-gradient(180deg, #ffe285 0%, #d49a22 100%) !important;
+  color: #1b1304 !important;
+  font-family: 'Do Hyeon', 'Pretendard', sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.03em !important;
+  white-space: nowrap !important;
+  box-shadow: 0 3px 0 #8a5e08, 0 5px 14px rgba(212, 168, 75, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
+}
+.top-btn-lobby .top-btn-ico {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #1b1304 !important;
+}
+.top-btn-lobby:active {
+  transform: translateY(2px) !important;
+  box-shadow: 0 1px 0 #8a5e08, 0 2px 6px rgba(212, 168, 75, 0.3) !important;
+}
+.top-btn-lobby-label {
+  line-height: 1;
 }
