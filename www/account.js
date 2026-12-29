@@ -13,7 +13,7 @@
    * 승인된 JavaScript 원본: https://samsungnabaro12-droid.github.io
    * 발급받은 Client ID 를 아래 문자열에 넣으면 진짜 Google 로그인이 바로 켜져요.
    * -------------------------------------------------------------------- */
-  var GOOGLE_CLIENT_ID = '';
+  var GOOGLE_CLIENT_ID = '328702146180-bp8nrklnvuhcd7nenj8fggdd31vtjssl.apps.googleusercontent.com';
 
   var STORAGE_KEY = 'dungket_v13_account';
   var STYLE_ID = 'dk-account-style';
