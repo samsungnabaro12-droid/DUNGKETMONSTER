@@ -144,25 +144,25 @@
     skip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 6.4L10.4 12l-5.8 5.6"/><path d="M12.8 6.4L18.6 12l-5.8 5.6"/></svg>'
   };
 
-  /* ----- 속성 미니팩 정의 (#12) — 추가 이미지 없이 CSS 틴트/림만 적용 ----- */
+  /* ----- 속성 미니팩 정의 (#12) — v1.1 공식 팩 명칭 & 실물 포일 패키지 ----- */
   var PACK_TYPES = [
     {
-      id: 'allstar', name: '올스타 팩', elements: [],
-      tone: '#d4a84b', tone2: '#8b92a0',
+      id: 'allstar', name: '환상의 조화', eng: 'HARMONY OF FANTASY', elements: [],
+      tone: '#d4a84b', tone2: '#94a3b8',
       desc: '모든 속성 카드가 균등하게 등장해요'
     },
     {
-      id: 'firewater', name: '불·물 팩', elements: ['fire', 'water'],
+      id: 'firewater', name: '물과 불의 만남', eng: 'CLASH OF TIDE & FLAME', elements: ['fire', 'water'],
       tone: '#f97316', tone2: '#38bdf8',
       desc: '불·물 속성 카드가 대폭 강화되어 등장해요'
     },
     {
-      id: 'grasslightning', name: '풀·번개 팩', elements: ['grass', 'lightning'],
-      tone: '#4ade80', tone2: '#facc15',
+      id: 'grasslightning', name: '숲과 번개의 공명', eng: 'RESONANCE OF WILD & STORM', elements: ['grass', 'lightning'],
+      tone: '#22c55e', tone2: '#facc15',
       desc: '풀·번개 속성 카드가 대폭 강화되어 등장해요'
     },
     {
-      id: 'darkpsychic', name: '어둠·초능력 팩', elements: ['dark', 'psychic'],
+      id: 'darkpsychic', name: '어둠과 환상의 교차', eng: 'ECLIPSE & ILLUSION', elements: ['dark', 'psychic'],
       tone: '#a855f7', tone2: '#e879f9',
       desc: '어둠·초능력 속성 카드가 대폭 강화되어 등장해요'
     }
@@ -1426,9 +1426,18 @@
           '<div class="gacha-pack-body">' +
             packCoverHTML('is-body') +
             '<div class="gacha-pack-scrim" aria-hidden="true"></div>' +
-            '<div class="gacha-pack-emblem" aria-hidden="true"><span>불</span><span>물</span><span>풀</span><span>E</span></div>' +
-            '<div class="gacha-pack-ribbon" aria-hidden="true"><b>ELEMENT</b><b>POCKET</b></div>' +
-            '<div class="gacha-pack-sub" aria-hidden="true">5 CARDS · HOLO PACK</div>' +
+            '<div class="gacha-pack-foil-gloss" aria-hidden="true"></div>' +
+            '<div class="gacha-pack-crimp-top" aria-hidden="true"></div>' +
+            '<div class="gacha-pack-crimp-bot" aria-hidden="true"></div>' +
+            '<div class="gacha-pack-seam-l" aria-hidden="true"></div>' +
+            '<div class="gacha-pack-seam-r" aria-hidden="true"></div>' +
+            '<div class="gacha-pack-notch" aria-hidden="true"></div>' +
+            '<div class="gacha-pack-topstamp" aria-hidden="true">DUNGKET · EXPANSION 01</div>' +
+            '<div class="gacha-pack-nameplate" aria-hidden="true">' +
+              '<span class="gacha-pack-np-eyebrow">' + esc(pd.eng || 'BOOSTER PACK') + '</span>' +
+              '<b class="gacha-pack-np-title">' + esc(pd.name) + '</b>' +
+            '</div>' +
+            '<div class="gacha-pack-botstamp" aria-hidden="true">1 PACK · 5 CARDS</div>' +
           '</div>' +
           '<div class="gacha-pack-gap" aria-hidden="true"></div>' +
           '<div class="gacha-pack-flap" aria-hidden="true">' +

@@ -2147,3 +2147,186 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
 @keyframes upgTierRing { 0% { opacity: .95; transform: scale(.82); } 100% { opacity: 0; transform: scale(1.2); } }
 @keyframes upgTierBadgePop { 0% { transform: scale(.86); filter: brightness(1.5); } 55% { transform: scale(1.06); } 100% { transform: none; filter: none; } }
 
+
+/* ============================================================================
+ * v1.1 — Luxury Serif Start Button & Real Crimped Foil Booster Pack
+ * ========================================================================== */
+
+/* 1) Luxury embossed serif font on the delayed mouth-pop Start button */
+.ep-start-btn {
+  font-family: 'Noto Serif KR', 'Cinzel', Georgia, serif !important;
+  font-weight: 900 !important;
+  font-size: 19px !important;
+  letter-spacing: 0.14em !important;
+  text-indent: 0.14em;
+  min-width: 224px !important;
+  height: 56px !important;
+  padding: 0 38px !important;
+  border-radius: 999px !important;
+  border: 2px solid #fff8dc !important;
+  background: linear-gradient(180deg, #fff1b8 0%, #f0c04a 44%, #c98614 82%, #9a6006 100%) !important;
+  color: #2b1803 !important;
+  text-shadow: 0 1px 0 rgba(255, 250, 220, 0.72) !important;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.75),
+    inset 0 -2px 4px rgba(100, 56, 4, 0.45),
+    0 5px 0 #6e3f04,
+    0 14px 30px rgba(0, 0, 0, 0.36),
+    0 0 24px rgba(240, 192, 74, 0.45) !important;
+}
+
+/* 2) Real crimped metallic foil booster pack look */
+.gacha-pack-body {
+  position: relative !important;
+  border-radius: 6px !important;
+  overflow: hidden !important;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.55),
+    inset 10px 0 18px rgba(255, 255, 255, 0.22),
+    inset -10px 0 18px rgba(0, 0, 0, 0.35),
+    0 18px 38px rgba(0, 0, 0, 0.55) !important;
+}
+.gacha-pack-crimp-top,
+.gacha-pack-crimp-bot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18px;
+  z-index: 6;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.52) 0px,
+      rgba(255, 255, 255, 0.52) 2px,
+      rgba(120, 128, 145, 0.42) 2px,
+      rgba(45, 50, 62, 0.52) 5px
+    ),
+    linear-gradient(180deg, rgba(210, 218, 232, 0.85), rgba(110, 118, 134, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.gacha-pack-crimp-top {
+  top: 0;
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.5);
+}
+.gacha-pack-crimp-bot {
+  bottom: 0;
+  border-top: 1.5px solid rgba(255, 255, 255, 0.45);
+}
+.gacha-pack-seam-l,
+.gacha-pack-seam-r {
+  position: absolute;
+  top: 18px;
+  bottom: 18px;
+  width: 7px;
+  z-index: 5;
+  pointer-events: none;
+}
+.gacha-pack-seam-l {
+  left: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.4), rgba(0, 0, 0, 0.25));
+}
+.gacha-pack-seam-r {
+  right: 0;
+  background: linear-gradient(270deg, rgba(255, 255, 255, 0.36), rgba(0, 0, 0, 0.3));
+}
+.gacha-pack-notch {
+  position: absolute;
+  top: 18px;
+  left: -1px;
+  width: 0;
+  height: 0;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 7px solid #101216;
+  z-index: 7;
+  pointer-events: none;
+}
+.gacha-pack-foil-gloss {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0) 12%,
+    rgba(255, 255, 255, 0.28) 30%,
+    rgba(255, 255, 255, 0.04) 44%,
+    rgba(255, 255, 255, 0.2) 66%,
+    rgba(255, 255, 255, 0) 84%
+  );
+  mix-blend-mode: screen;
+}
+.gacha-pack-topstamp {
+  position: absolute;
+  top: 24px;
+  left: 10px;
+  right: 10px;
+  z-index: 6;
+  text-align: center;
+  font-family: 'Cinzel', 'Barlow Condensed', serif !important;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: rgba(255, 248, 220, 0.92);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+.gacha-pack-nameplate {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 44px;
+  z-index: 6;
+  padding: 9px 10px 10px;
+  border-radius: 10px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(16, 22, 38, 0.86) 0%, rgba(9, 13, 24, 0.94) 100%);
+  border: 1.5px solid var(--pack-a, #d4a84b);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 16px rgba(0, 0, 0, 0.65),
+    0 0 16px color-mix(in srgb, var(--pack-a, #d4a84b) 45%, transparent);
+  pointer-events: none;
+}
+.gacha-pack-np-eyebrow {
+  display: block;
+  font-family: 'Cinzel', serif !important;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--pack-a, #fde68a);
+  margin-bottom: 2px;
+  opacity: 0.92;
+}
+.gacha-pack-np-title {
+  display: block;
+  font-family: 'Noto Serif KR', 'Do Hyeon', serif !important;
+  font-weight: 900;
+  font-size: 16px;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  background: linear-gradient(180deg, #fff9e2 0%, #ffd872 55%, #d6931e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+}
+.gacha-pack-botstamp {
+  position: absolute;
+  bottom: 23px;
+  left: 10px;
+  right: 10px;
+  z-index: 6;
+  text-align: center;
+  font-family: 'Cinzel', 'Barlow Condensed', serif !important;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+.gacha-pack-tag {
+  display: none !important;
+}
