@@ -640,7 +640,7 @@
       side.hand.push(side.deck.pop());
       got++;
     }
-    if (logIt) addLog(b, '🃏 ' + (actor === 'player' ? '내가' : '상대가') + ' 카드 ' + got + '장 드로우' + (got < n ? ' (덱 소진)' : ''));
+    if (logIt) addLog(b, (actor === 'player' ? '내가' : '상대가') + ' 카드 ' + got + '장 드로우' + (got < n ? ' (덱 소진)' : ''));
     return got;
   }
 
@@ -703,7 +703,7 @@
     S.drag = null;
 
     addLog(b, '️ ' + ai.name + '와(과)의 배틀 시작! (상대 에너지 ' + elEmoji(aEnergy) + ')');
-    if (pa) addLog(b, '🃏 ' + pa.card.name + '을(를) 필드에 내보냈다!');
+    if (pa) addLog(b, pa.card.name + '을(를) 필드에 내보냈다!');
     if (aa) addLog(b, ' 상대의 ' + aa.card.name + '이(가) 필드에 나왔다!');
 
     startTurn('player');
@@ -732,7 +732,7 @@
 
     if (side === 'player') {
       addLog(b, ' 내 턴 시작! (턴 ' + b.turnNo + ')');
-      if (drawn) addLog(b, '🃏 카드 1장 드로우');
+      if (drawn) addLog(b, '카드 1장 드로우');
       paint();
     } else {
       addLog(b, ' 상대 턴 시작!');
@@ -960,12 +960,12 @@
           p.active = inst;
           p.hand.splice(idx, 1);
           inst.enteredTurn = b.turnNo;
-          addLog(b, '🃏 ' + card.name + '을(를) 필드에 내보냈다!');
+          addLog(b, card.name + '을(를) 필드에 내보냈다!');
         } else if (p.bench.length < MAX_BENCH) {
           p.bench.push(inst);
           p.hand.splice(idx, 1);
           inst.enteredTurn = b.turnNo;
-          addLog(b, '🃏 ' + card.name + '을(를) 벤치에 배치!');
+          addLog(b, card.name + '을(를) 벤치에 배치!');
         } else {
           toast('벤치가 가득 찼어요! (최대 3마리)');
           audio('tap');
@@ -1504,7 +1504,7 @@
       if (hi >= 0) {
         A.active = A.hand.splice(hi, 1)[0];
         A.active.enteredTurn = b.turnNo;
-        addLog(b, '🃏 상대 ' + A.active.card.name + ' 필드 투입!');
+        addLog(b, '상대 ' + A.active.card.name + ' 필드 투입!');
         return aiContinue(480);
       }
       endBattle(true, '상대 필드 전멸!');
@@ -1521,7 +1521,7 @@
         var placed = A.hand.splice(bi, 1)[0];
         placed.enteredTurn = b.turnNo;
         A.bench.push(placed);
-        addLog(b, '🃏 상대 ' + placed.card.name + ' 벤치 배치');
+        addLog(b, '상대 ' + placed.card.name + ' 벤치 배치');
         return aiContinue(480);
       }
     }
@@ -1695,30 +1695,36 @@
       var rw = normalizeRewards(o.rewards);
       var selected = o.id === S.selectedAI;
       var oel = elInfo(o.element);
+      var oelIcon = (window.CardArt && typeof window.CardArt.elementIcon === 'function')
+        ? window.CardArt.elementIcon(o.element, 24)
+        : esc(oel.name);
       oppHTML += '<button type="button" class="btl-opp' + (selected ? ' is-selected' : '') + '" data-act="select-ai" data-ai="' + esc(o.id) + '" aria-pressed="' + (selected ? 'true' : 'false') + '">' +
-        '<span class="btl-opp-emoji">' + esc(o.emoji || '') + '</span>' +
+        '<span class="btl-opp-emoji" style="background:' + (oel.color ? oel.color + '22' : 'var(--btl-surface2)') + ';border-color:' + (oel.color ? oel.color + '66' : 'var(--btl-border)') + '">' + oelIcon + '</span>' +
         '<span class="btl-opp-main">' +
           '<span class="btl-opp-name">' + esc(o.name) +
             (o.title ? '<span class="btl-opp-title">' + esc(o.title) + '</span>' : '') +
-            (rec.cleared ? '<span class="btl-opp-clear"> 격파</span>' : '') +
+            (rec.cleared ? '<span class="btl-opp-clear">격파</span>' : '') +
           '</span>' +
-          '<span class="btl-opp-sub">' + oel.emoji + ' ' + esc(oel.name) + ' 덱 <span class="btl-opp-stars">' + difficultyStars(o.difficulty) + '</span></span>' +
+          '<span class="btl-opp-sub">' + esc(oel.name) + ' 덱 <span class="btl-opp-stars">' + difficultyStars(o.difficulty) + '</span></span>' +
           '<span class="btl-opp-rewards">' +
-            '<span> ' + rw.coins + '</span>' +
-            '<span> ' + rw.tickets + '</span>' +
-            '<span> ' + rw.dust + '</span>' +
+            '<span>코인 ' + rw.coins + '</span>' +
+            '<span>티켓 ' + rw.tickets + '</span>' +
+            '<span>가루 ' + rw.dust + '</span>' +
           '</span>' +
         '</span>' +
-        '<span class="btl-opp-check">' + (selected ? '' : '') + '</span>' +
+        '<span class="btl-opp-check">' + (selected ? '✓' : '') + '</span>' +
         '</button>';
     }
 
+    var myElIcon = (window.CardArt && typeof window.CardArt.elementIcon === 'function')
+      ? window.CardArt.elementIcon(el.id, 14)
+      : '';
     var deckCard = '<div class="btl-deckcard' + (info.ok ? '' : ' is-warn') + '">' +
       '<span class="btl-deckcard-main">' +
-        '<span class="btl-deck-em">' + (info.ok ? '' : '!️') + '</span>' +
+        '<span class="btl-deck-em">' + (info.ok ? (window.CardArt && window.CardArt.elementIcon ? window.CardArt.elementIcon(el.id, 22) : '') : '!') + '</span>' +
         '<span class="btl-deck-maintext">' +
           '<span class="btl-deck-title">내 덱 <b>' + info.size + '/' + deckSize() + '장</b>' +
-            '<span class="btl-deck-el">' + el.emoji + ' ' + esc(el.name) + ' 에너지</span></span>' +
+            '<span class="btl-deck-el" style="display:inline-flex;align-items:center;gap:4px">' + myElIcon + esc(el.name) + ' 에너지</span></span>' +
           '<span class="btl-deck-sub">' + (info.ok
             ? '기본 몬스터 ' + info.basics + '장 · 배틀 준비 완료!'
             : '기본 몬스터 ' + info.basics + '장 · 덱을 20장으로 채워야 해요') + '</span>' +
@@ -1727,12 +1733,13 @@
       '<button type="button" class="btl-mini-btn" data-act="goto-deck">' + (info.ok ? '덱 편집' : '덱 편성하러 가기') + '</button>' +
       '</div>';
 
-    var startLabel = info.ok ? '️ 배틀 시작!' : 'E 자동 완성 후 배틀 시작!';
+    var startLabel = info.ok ? '배틀 시작!' : '자동 완성 후 배틀 시작!';
     var startNote = info.ok ? '' : '<p class="btl-start-note">덱이 완성되지 않아 자동으로 20장 기본 덱을 채워서 시작해요.</p>';
 
+    var heroSwordSvg = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f5d988" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>';
     return '<div class="btl-lobby">' +
       '<div class="btl-hero">' +
-        '<span class="btl-hero-badge">️</span>' +
+        '<span class="btl-hero-badge">' + heroSwordSvg + '</span>' +
         '<div class="btl-hero-text">' +
           '<h2 class="btl-hero-title">AI 배틀</h2>' +
           '<p class="btl-hero-sub">20장 덱으로 펼치는 3분 승부 · 먼저 3포인트를 얻으면 승리!</p>' +
@@ -1740,7 +1747,7 @@
       '</div>' +
       '<div class="btl-statrow">' +
         '<div class="btl-stat"><span class="btl-stat-k">전적</span><b>' + stats.wins + '승 ' + stats.losses + '패</b></div>' +
-        '<div class="btl-stat"><span class="btl-stat-k">연승</span><b class="' + (stats.streak > 0 ? 'is-hot' : '') + '">불 ' + stats.streak + '</b></div>' +
+        '<div class="btl-stat"><span class="btl-stat-k">연승</span><b class="' + (stats.streak > 0 ? 'is-hot' : '') + '">' + stats.streak + '</b></div>' +
         '<div class="btl-stat"><span class="btl-stat-k">최고 연승</span><b>' + Math.max(stats.best, stats.streak) + '</b></div>' +
       '</div>' +
       deckCard +

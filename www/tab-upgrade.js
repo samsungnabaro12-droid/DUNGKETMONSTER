@@ -24,7 +24,9 @@
   function fmt(n) {
     var v = Number(n);
     if (!isFinite(v)) return '0';
-    if (Math.abs(v - Math.round(v)) < 0.05) return String(Math.round(v));
+    if (Math.abs(v - Math.round(v)) < 0.05) {
+      return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
     return v.toFixed(1);
   }
   function esc(s) {

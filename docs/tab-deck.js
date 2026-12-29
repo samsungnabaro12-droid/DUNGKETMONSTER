@@ -55,6 +55,13 @@
     lightning: { name: '번개', emoji: 'E', color: '#facc15' },
     colorless: { name: '무색', emoji: '', color: '#cbd5e1' }
   };
+  function elIconHTML(id, size) {
+    if (window.CardArt && typeof window.CardArt.elementIcon === 'function') {
+      return window.CardArt.elementIcon(id, size || 18);
+    }
+    return esc(elInfo(id).name || id);
+  }
+
   function elInfo(id) {
     var e = elements()[id] || {};
     var fb = EL_FALLBACK[id] || { name: id || '무색', emoji: '', color: '#cbd5e1' };
@@ -452,7 +459,7 @@
       var el = ENERGY_ELEMENTS[i];
       var info = elInfo(el);
       var on = D.energy === el;
-      elBtns += '<button type="button" class="dck-elbtn' + (on ? ' is-on' : '') + '" data-act="set-energy" data-el="' + el + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(info.name) + ' 에너지" title="' + esc(info.name) + '">' + info.emoji + '</button>';
+      elBtns += '<button type="button" class="dck-elbtn' + (on ? ' is-on' : '') + '" data-act="set-energy" data-el="' + el + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(info.name) + ' 에너지" title="' + esc(info.name) + '">' + elIconHTML(el, 20) + '</button>';
     }
 
     var statusCls, statusTxt;
@@ -489,7 +496,7 @@
       '<div class="dck-btnrow">' +
         '<button type="button" class="dck-btn dck-btn--auto" data-act="auto-build"> 자동 완성</button>' +
         '<button type="button" class="' + saveCls + '" data-act="save-deck">' + saveLabel + '</button>' +
-        '<button type="button" class="dck-btn dck-btn--clear" data-act="clear-deck" aria-label="덱 비우기"></button>' +
+        '<button type="button" class="dck-btn dck-btn--clear" data-act="clear-deck" aria-label="덱 비우기">비우기</button>' +
       '</div>' +
       '</div>';
   }
@@ -536,16 +543,21 @@
       { id: 'fire', label: '불' },
       { id: 'water', label: '물' },
       { id: 'grass', label: '풀' },
-      { id: 'lightning', label: 'E' },
+      { id: 'lightning', label: '번개' },
       { id: 'dark', label: '어둠' },
       { id: 'psychic', label: '초능력' },
-      { id: 'colorless', label: '' }
+      { id: 'fighting', label: '격투' },
+      { id: 'metal', label: '강철' },
+      { id: 'dragon', label: '드래곤' },
+      { id: 'fairy', label: '페어리' },
+      { id: 'colorless', label: '무색' }
     ];
     var chips = '';
     for (var j = 0; j < els.length; j++) {
       var onEl = D.filterEl === els[j].id;
       var aria = els[j].id === 'all' ? '전체 속성' : elInfo(els[j].id).name + ' 속성';
-      chips += '<button type="button" class="dck-elchip' + (onEl ? ' is-on' : '') + '" data-act="filter-el" data-el="' + els[j].id + '" aria-pressed="' + (onEl ? 'true' : 'false') + '" aria-label="' + esc(aria) + '">' + els[j].label + '</button>';
+      var chipInner = els[j].id === 'all' ? '전체' : (elIconHTML(els[j].id, 13) + '<span>' + els[j].label + '</span>');
+      chips += '<button type="button" class="dck-elchip' + (onEl ? ' is-on' : '') + '" data-act="filter-el" data-el="' + els[j].id + '" aria-pressed="' + (onEl ? 'true' : 'false') + '" aria-label="' + esc(aria) + '">' + chipInner + '</button>';
     }
     return '<div class="dck-filters">' +
       '<div class="dck-seg" role="group" aria-label="카드 종류 필터">' + seg + '</div>' +
@@ -749,8 +761,8 @@
 .dck-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: rgba(255,255,255,.05); border-radius: 14px; padding: 4px; }
 .dck-segbtn { min-height: 44px; border-radius: 10px; border: none; background: transparent; color: var(--dck-muted); font-weight: 800; font-size: 13.5px; cursor: pointer; padding: 0 4px; white-space: nowrap; }
 .dck-segbtn.is-on { background: var(--dck-surface2); color: #f8fafc; box-shadow: 0 2px 8px rgba(0,0,0,.3), inset 0 0 0 1px rgba(251,191,36,.4); }
-.dck-elrow { display: flex; gap: 6px; min-width: 0; }
-.dck-elchip { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1.5px solid var(--dck-border); background: var(--dck-surface); color: #cbd5e1; font-weight: 800; font-size: 14px; cursor: pointer; padding: 0 2px; white-space: nowrap; }
+.dck-elrow { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.dck-elchip { flex: 0 0 auto; min-width: 58px; min-height: 36px; border-radius: 12px; border: 1.5px solid var(--dck-border); background: var(--dck-surface); color: #cbd5e1; font-weight: 800; font-size: 12.5px; cursor: pointer; padding: 0 10px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
 .dck-elchip.is-on { border-color: var(--dck-gold); background: linear-gradient(135deg, rgba(251,191,36,.2), var(--dck-surface)); color: #fff; }
 
 .dck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; min-width: 0; }
