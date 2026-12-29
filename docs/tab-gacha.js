@@ -154,30 +154,30 @@
     {
       id: 'firewater', name: '물과 불의 만남', eng: 'CLASH OF TIDE & FLAME', elements: ['fire', 'water'],
       tone: '#f97316', tone2: '#38bdf8',
-      desc: '불·물 속성 카드가 대폭 강화되어 등장해요'
+      desc: '불·물 속성 몬스터 + 서포터·아이템만 등장해요'
     },
     {
       id: 'grasslightning', name: '숲과 번개의 공명', eng: 'RESONANCE OF WILD & STORM', elements: ['grass', 'lightning'],
       tone: '#22c55e', tone2: '#facc15',
-      desc: '풀·번개 속성 카드가 대폭 강화되어 등장해요'
+      desc: '풀·번개 속성 몬스터 + 서포터·아이템만 등장해요'
     },
     {
       id: 'darkpsychic', name: '어둠과 환상의 교차', eng: 'ECLIPSE & ILLUSION', elements: ['dark', 'psychic'],
       tone: '#a855f7', tone2: '#e879f9',
-      desc: '어둠·초능력 속성 카드가 대폭 강화되어 등장해요'
+      desc: '어둠·초능력 속성 몬스터 + 서포터·아이템만 등장해요'
     },
     {
       id: 'fightmetal', name: '강철과 투지의 격돌', eng: 'IRON & SPIRIT CLASH', elements: ['fighting', 'metal'],
       tone: '#ea580c', tone2: '#94a3b8',
-      desc: '격투·강철 속성 카드가 대폭 강화되어 등장해요'
+      desc: '격투·강철 속성 몬스터 + 서포터·아이템만 등장해요'
     },
     {
       id: 'dragonfairy', name: '용과 요정의 서약', eng: 'DRAGON & FAE OATH', elements: ['dragon', 'fairy', 'colorless'],
       tone: '#8b5cf6', tone2: '#f472b6',
-      desc: '드래곤·페어리·무색 속성 카드가 대폭 강화되어 등장해요'
+      desc: '드래곤·페어리·무색 몬스터 + 서포터·아이템만 등장해요'
     }
   ];
-  var PACK_BIAS_CHANCE = 0.85; // 속성 팩에서 같은 속성 카드로 치우칠 확률
+  var PACK_BIAS_CHANCE = 1.0; // 속성 팩은 100% 해당 속성 몬스터 + 트레이너(서포터/아이템)만 등장
 
   function packDef(id) {
     var key = String(id || 'allstar');
@@ -255,7 +255,10 @@
     var hasHigh = false;
 
     function matchesPack(card) {
-      return !!(card && els.indexOf(String(card.element || '')) !== -1);
+      if (!card) return false;
+      var kind = String(card.kind || 'monster');
+      if (kind === 'item' || kind === 'supporter') return true;
+      return els.indexOf(String(card.element || '')) !== -1;
     }
 
     Math.random = function () {
@@ -280,7 +283,7 @@
           for (var k = 0; k < pool.length; k++) {
             if (matchesPack(pool[k])) matchList.push(k);
           }
-          if (matchList.length && origRandom() < PACK_BIAS_CHANCE) {
+          if (matchList.length) {
             var chosenIdx = matchList[Math.floor(origRandom() * matchList.length)];
             return (chosenIdx + 0.5) / pool.length;
           }
