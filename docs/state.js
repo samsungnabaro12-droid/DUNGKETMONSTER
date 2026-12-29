@@ -853,8 +853,8 @@
     else if (!UNLIMITED_COINS) state.currency.coins -= PACK_COST_COINS;
     else state.currency.coins = INFINITE_COINS_VALUE;
 
-    // 이번 팩이 천장(10번째) 해당 여부
-    var willGuarantee = (curPity + 1) >= PITY_LIMIT;
+    // v1.2: 천장 시스템 삭제 (순수 확률로만 추첨)
+    var willGuarantee = false;
     var rar = rarities();
     var rolled = [];
     var hasHigh = false;
@@ -892,9 +892,8 @@
       });
     }
 
-    // 천장 카운트: 매 PITY_LIMIT(10)번째 팩은 SR 이상 확정, 확정 팩을 뽑으면 0으로 초기화
-    if (willGuarantee) state.pity.count = 0;
-    else state.pity.count = curPity + 1;
+    // v1.2: 천장 시스템 삭제 (카운트 증가 없음)
+    state.pity.count = 0;
 
     bumpMissionInternal('open_pack', 1);
     save(['collection', 'currency', 'pity', 'missions']);

@@ -246,7 +246,7 @@
     var pity = null;
     try { if (typeof st.getPity === 'function') pity = st.getPity(); } catch (e) { pity = null; }
     var curCount = num(pity && pity.count, 0);
-    var willGuarantee = (curCount + 1) >= pityLimit;
+    var willGuarantee = false;
 
     var origRandom = Math.random;
     var callIdx = 0;
@@ -1543,7 +1543,6 @@
             packSelectorHTML() +
             packStageHTML() +
           '</div>' +
-          pityHTML() +
           '<div class="gacha-pay" role="group" aria-label="결제 수단 선택">' +
             '<button type="button" class="gacha-pay-opt' + (payMethod === 'ticket' ? ' is-active' : '') + (ticketPoor ? ' is-poor' : '') + '" data-gacha-action="pay" data-pay="ticket" aria-pressed="' + (payMethod === 'ticket' ? 'true' : 'false') + '">' +
               '<span class="gacha-pay-ico" aria-hidden="true">' + ICON.ticket + '</span>' +
@@ -1636,7 +1635,6 @@
           '<button type="button" class="gacha-skip-btn" data-gacha-action="skip-all" aria-label="남은 카드 전체 공개">' + ICON.skip + '<span>전체 공개</span></button>' +
         '</div>' +
         '<div class="gacha-reveal-head">' +
-          (reveal.guaranteedHit ? '<div class="gacha-guarantee">천장 발동 · SR 이상 확정</div>' : '') +
           '<div class="gacha-reveal-title">' + (reveal.isTenPull ? '10연속 팩 개봉 결과' : '팩 개봉 결과') + '</div>' +
           (reveal.isTenPull ? '<div class="gacha-ten-stats">UR <b>' + reveal.urCount + '</b> · SR <b>' + reveal.srCount + '</b> · NEW <b>' + reveal.newCount + '</b></div>' : '') +
           '<div class="gacha-progress-pill">0 / ' + items.length + ' 열림</div>' +
