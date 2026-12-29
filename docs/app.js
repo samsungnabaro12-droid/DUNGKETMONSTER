@@ -920,7 +920,14 @@
     // 로비 화면 버튼
     var lobbyEl = document.getElementById('ep-lobby');
     if (lobbyEl) {
+      startLobbyTips();
       lobbyEl.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('#ep-lobby-tip')) {
+          safePlay('tap');
+          showLobbyTip(true);
+          startLobbyTips();
+          return;
+        }
         var goBtn = e.target.closest ? e.target.closest('[data-lobby-go]') : null;
         if (goBtn) {
           safePlay('tap');
@@ -1056,6 +1063,10 @@
         {
           heading: '3. 로비 상단 업데이트·미션 바로 연결',
           desc: '로비 화면에서도 업데이트 정보 창과 일일 미션을 바로 열 수 있어요.'
+        },
+        {
+          heading: '4. 로비 얼굴 10초 훈수 말풍선 추가',
+          desc: '로비 메달리온 아래 말풍선이 10초마다 바뀌며 덱·배틀·뽑기 팁과 훈수를 들려줘요. 탭하면 다음 훈수를 바로 볼 수 있어요.'
         }
       ]
     },
@@ -1174,17 +1185,72 @@
     updatesReturnFocus = null;
   }
 
+  var LOBBY_TIPS = [
+    '약점 속성으로 치면 데미지 +20! 먼저 확인하고 공격해요.',
+    '테마 팩은 그 속성 몬스터 + 서포터·아이템만 100% 나와요!',
+    '10팩째엔 SR/UR 확정이에요. 천장 게이지 놓치지 마요!',
+    '덱에 기본 둥켓몬이 적으면 초반에 손패가 말릴 수 있어요.',
+    'EX는 세지만 기절하면 2포인트 내줘요. 타이밍 잘 잡아요!',
+    '후퇴할 땐 에너지가 들어요. 무작정 교체하다간 턴 손해!',
+    '중복 카드가 모였다면 강화 탭에서 레벨부터 올려 봐요.',
+    '일일 미션 보상 안 챙기면 티켓이랑 가루 아깝잖아요!',
+    '배틀 중 카드를 꾹 누르면 상세 효과가 바로 떠요.',
+    '강철과 투지의 격돌 팩, 격투·강철 덱 맞추기 딱 좋아요.',
+    '용과 요정의 서약 팩에서 드래곤 라인업 한번 노려 봐요!',
+    '환상의 조화 팩은 11속성 전부 균등하게 등장해요.',
+    '친구랑 1:1 멀티 뜨기 전에 덱 20장 꼭 점검해요!',
+    '오늘 뽑기 감 좋은데요? 10연속 뽑기 한번 가 볼까요?',
+    '이 말풍선을 톡 누르면 다음 훈수도 바로 해 줄게요!'
+  ];
+  var lobbyTipIdx = 0;
+  var lobbyTipTimer = null;
+
+  function showLobbyTip(next) {
+    var bubble = document.getElementById('ep-lobby-tip');
+    var txt = document.getElementById('ep-lobby-tip-text');
+    if (!bubble || !txt || !LOBBY_TIPS.length) return;
+    if (next) {
+      lobbyTipIdx = (lobbyTipIdx + 1) % LOBBY_TIPS.length;
+    }
+    txt.textContent = LOBBY_TIPS[lobbyTipIdx];
+    bubble.classList.remove('is-pop');
+    void bubble.offsetWidth;
+    bubble.classList.add('is-pop');
+  }
+
+  function startLobbyTips() {
+    stopLobbyTips();
+    showLobbyTip(false);
+    lobbyTipTimer = window.setInterval(function () {
+      var el = document.getElementById('ep-lobby');
+      if (!el || el.hidden || el.classList.contains('is-hide')) {
+        stopLobbyTips();
+        return;
+      }
+      showLobbyTip(true);
+    }, 10000);
+  }
+
+  function stopLobbyTips() {
+    if (lobbyTipTimer != null) {
+      window.clearInterval(lobbyTipTimer);
+      lobbyTipTimer = null;
+    }
+  }
+
   function openLobby() {
     var el = document.getElementById('ep-lobby');
     if (!el) return;
     refreshHeader();
     el.hidden = false;
     el.classList.remove('is-hide');
+    startLobbyTips();
   }
 
   function closeLobby() {
     var el = document.getElementById('ep-lobby');
     if (!el) return;
+    stopLobbyTips();
     el.classList.add('is-hide');
     window.setTimeout(function () {
       if (el.classList.contains('is-hide')) el.hidden = true;

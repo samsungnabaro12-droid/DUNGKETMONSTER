@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Serif+KR:wght@600;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1.2.6">
+  <link rel="stylesheet" href="styles.css?v=1.2.7">
 </head>
 <body>
   <!-- ── 게임 시작 타이틀 화면 ── -->
@@ -54,7 +54,11 @@
         </div>
       </header>
 
-      <div class="ep-lobby-spacer" aria-hidden="true"></div>
+      <div class="ep-lobby-spacer" aria-hidden="true">
+        <button type="button" class="ep-lobby-tip" id="ep-lobby-tip" aria-live="polite" title="눌러서 다음 훈수 보기">
+          <span class="ep-lobby-tip-text" id="ep-lobby-tip-text"></span>
+        </button>
+      </div>
 
       <div class="ep-lobby-controls">
         <div class="ep-lobby-hero-row">
@@ -246,7 +250,7 @@
   <script src="tab-upgrade.js?v=1.2.3"></script>
   <script src="tab-battle.js?v=1.2.3"></script>
   <script src="tab-deck.js?v=1.2.3"></script>
-  <script src="app.js?v=1.2.6"></script>
+  <script src="app.js?v=1.2.7"></script>
   <script src="pvp.js"></script>
   <script src="features.js"></script>
 </body>
