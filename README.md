@@ -29,11 +29,11 @@
 
 `main` 브랜치에 push하거나, GitHub 저장소의 **Actions 탭 → Build Android APK → Run workflow**로 바로 실행할 수 있습니다.
 
-1. `actions/checkout@v4`
+1. Checkout (`actions/checkout@v4`)
 2. Node.js 20 (`actions/setup-node@v4`)
 3. Java 17 Temurin (`actions/setup-java@v4`)
-4. Android SDK (`android-actions/setup-android@v3`) + `platforms;android-35`, `build-tools;35.0.0`
-5. `npm install` (package.json의 Capacitor **7.6.x** 설치 — 8/9는 Node 22/24가 필요해서 고정)
+4. Preinstalled Android SDK 사용 (`ANDROID_HOME=/usr/local/lib/android/sdk`, `cmdline-tools/*/bin/sdkmanager`로 `platforms;android-35`, `build-tools;35.0.0` 설치 시도). `android-actions/setup-android@v3`는 `sdkmanager tools` 호출이 최신 SDK 저장소에서 `tools` 패키지 부재로 실패하여 사용하지 않습니다.
+5. `npm install` (package.json/lock의 Capacitor **7.6.x** 설치 — 8/9는 Node 22/24가 필요해서 고정)
 6. `npx cap add android` (없을 때만) → `npx cap sync android`
 7. `bash scripts/apply-branding.sh` — 런처 아이콘/스플래시 적용
 8. `cd android && ./gradlew assembleDebug`

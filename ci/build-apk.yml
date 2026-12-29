@@ -28,13 +28,26 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform packages
+      # ubuntu-latest 러너에는 Android SDK(cmdline-tools 포함)가 이미 설치되어 있습니다.
+      # (android-actions/setup-android@v3 는 `sdkmanager tools` 를 호출하는데
+      #  최신 SDK 저장소에서 'tools' 패키지가 사라져 실패하므로 사용하지 않습니다.)
+      - name: Prepare preinstalled Android SDK
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "build-tools;34.0.0"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SDKMGR="$(ls -1d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "$SDKMGR" ]; then SDKMGR="$(command -v sdkmanager || true)"; fi
+          echo "Android SDK: $SDK"
+          echo "sdkmanager : ${SDKMGR:-<not found>}"
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --sdk_root="$SDK" --licenses >/dev/null 2>&1 || true
+            "$SDKMGR" --sdk_root="$SDK" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "build-tools;34.0.0" \
+              || echo "sdkmanager package install failed - continuing with preinstalled SDK packages"
+          fi
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          ls "$SDK/platforms" || true
+          ls "$SDK/build-tools" || true
 
       - name: Install npm dependencies (Capacitor 7)
         run: npm install --no-audit --no-fund
