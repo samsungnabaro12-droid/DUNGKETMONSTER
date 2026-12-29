@@ -1,0 +1,1253 @@
+/* =====================================================================
+ * 엘레멘트 포켓 — tab-dex.js
+ * Part 2 / 도감 탭 모듈
+ *   - 안전한 공개 계약: window.GameTabs.dex = { render(container) }
+ *   - 사용 글로벌: GAME_CONFIG, CARDS, CardArt, GameState, GameAudio, GameUI
+ *   - 포함 기능:
+ *       · 수집률 헤더 (수집률 XX% (보유/전체), 진행 바, 총 보유 수량)
+ *       · 속성 필터(전체/불/물/풀/E/) + 등급 필터(ALL/C/R/SR/UR)
+ *       · 반응형 카드 그리드 (폰 3열 → 와이드 4~6열)
+ *       · 보유 카드: 아트 + 수량 뱃지(x2) + 레벨 뱃지(Lv.2) / 미보유: 실루엣 + ???
+ *       · 보유 카드 탭 → GameUI.openCardModal(card.id) (없으면 자체 폴백 모달)
+ * ===================================================================== */
+(function () {
+  'use strict';
+
+  window.GameTabs = window.GameTabs || {};
+
+  /* ============================ 작은 유틸 ============================ */
+  function num(v, d) {
+    var n = Number(v);
+    return isFinite(n) ? n : (d === undefined ? 0 : d);
+  }
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  function cfg() {
+    return (typeof window.GAME_CONFIG === 'object' && window.GAME_CONFIG) || {};
+  }
+  function state() {
+    return (typeof window.GameState === 'object' && window.GameState) || null;
+  }
+  function cardsList() {
+    return Array.isArray(window.CARDS) ? window.CARDS : [];
+  }
+  function play(name) {
+    try {
+      if (window.GameAudio && typeof window.GameAudio.play === 'function') {
+        window.GameAudio.play(name);
+      }
+    } catch (e) {}
+  }
+  function uiToast(msg) {
+    if (window.GameUI && typeof window.GameUI.toast === 'function') {
+      try { window.GameUI.toast(msg); return; } catch (e) {}
+    }
+    localToast(msg);
+  }
+  var toastTimer = null;
+  function localToast(msg) {
+    var el = document.getElementById('dex-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'dex-toast';
+      el.className = 'dex-toast';
+      el.setAttribute('role', 'status');
+      document.body.appendChild(el);
+    }
+    el.textContent = String(msg == null ? '' : msg);
+    el.classList.add('is-on');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      var t = document.getElementById('dex-toast');
+      if (t) t.classList.remove('is-on');
+    }, 2200);
+  }
+  function getCount(id) {
+    var st = state();
+    try {
+      if (st && typeof st.getCount === 'function') return num(st.getCount(id), 0);
+    } catch (e) {}
+    return 0;
+  }
+  function getLevel(id) {
+    var st = state();
+    try {
+      if (st && typeof st.getLevel === 'function') return num(st.getLevel(id), 1);
+    } catch (e) {}
+    return 1;
+  }
+  function getCardById(id) {
+    var st = state();
+    try {
+      if (st && typeof st.getCardById === 'function') {
+        var c = st.getCardById(id);
+        if (c) return c;
+      }
+    } catch (e) {}
+    var list = cardsList();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) return list[i];
+    }
+    return null;
+  }
+  function rarityColor(r) {
+    var key = String(r || '').toUpperCase();
+    var tone = ({ C: '#9aa1ad', R: '#6f9fd0', SR: '#a79bd0', UR: '#d4a84b' })[key];
+    if (tone) return tone;
+    var rar = cfg().RARITIES || {};
+    if (rar[key] && rar[key].color) return rar[key].color;
+    return '#9aa1ad';
+  }
+  function rarityLabel(r) {
+    var map = { C: '일반', R: '레어', SR: '홀로', UR: 'EX' };
+    return map[String(r || '').toUpperCase()] || String(r || '');
+  }
+  function elementInfo(elId) {
+    var els = cfg().ELEMENTS || {};
+    return els[elId] || {};
+  }
+
+  /* ----- 카드 아트/HTML (CardArt가 없거나 실패해도 동작하도록) ----- */
+  function artworkHTML(card) {
+    try {
+      if (window.CardArt && typeof window.CardArt.renderArtwork === 'function') {
+        var a = window.CardArt.renderArtwork(card);
+        if (a) return a;
+      }
+    } catch (e) {}
+    var el = elementInfo(card && card.element);
+    return '<div class="dex-fb-art" aria-hidden="true">' + esc(el.emoji || '') + '</div>';
+  }
+  function fallbackCardHTML(card, opts) {
+    opts = opts || {};
+    var rar = String((card && card.rarity) || 'C').toUpperCase();
+    var el = String((card && card.element) || 'colorless');
+    var col = rarityColor(rar);
+    var locked = !!opts.locked || opts.owned === false;
+    return (
+      '<div class="tcg-card rarity-' + esc(rar) + ' el-' + esc(el) + (rar === 'UR' || (card && card.isEx) ? ' is-ex' : '') + (locked ? ' is-locked' : '') + '" style="--rar:' + esc(col) + '">' +
+        '<div class="dex-fb-artwrap"' + (locked ? ' style="filter:grayscale(1) brightness(.28)"' : '') + '>' + artworkHTML(card) + '</div>' +
+        '<div class="dex-fb-meta"><span class="dex-fb-rar" style="color:' + esc(col) + '">' + esc(rar) + '</span>' +
+        '<span class="dex-fb-name">' + esc(locked ? '???' : ((card && card.name) || '???')) + '</span></div>' +
+      '</div>'
+    );
+  }
+  function hasCardArt() {
+    return !!(window.CardArt && typeof window.CardArt.renderCardHTML === 'function');
+  }
+  function cardHTML(card, opts) {
+    opts = opts || {};
+    try {
+      if (window.CardArt && typeof window.CardArt.renderCardHTML === 'function') {
+        var html = window.CardArt.renderCardHTML(card, opts);
+        if (html) return html;
+      }
+    } catch (e) {}
+    return fallbackCardHTML(card, opts);
+  }
+
+  /* ============================ 스타일 ============================ */
+  var CSS = `
+.dex-wrap, .dex-wrap *, .dex-wrap *::before, .dex-wrap *::after { box-sizing: border-box; }
+.dex-wrap {
+  --d-bg: var(--bg, #101216);
+  --d-surface: var(--surface, #181b21);
+  --d-surface2: var(--surface-2, #20242c);
+  --d-border: var(--border, rgba(255,255,255,.09));
+  --d-border-strong: var(--border-strong, rgba(255,255,255,.16));
+  --d-text: var(--text, #f3f4f6);
+  --d-muted: var(--muted, #8b92a0);
+  --d-gold: var(--gold, #d4a84b);
+  --d-gold-bright: var(--gold-bright, #e2bd6a);
+  --d-gold-ink: var(--gold-ink, #1c1507);
+  --d-accent: var(--accent, #6aa7e8);
+  --d-danger: var(--danger, #e0716d);
+  --d-success: var(--success, #74b98b);
+  --d-display: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  width: 100%;
+  max-width: 820px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 12px 14px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--d-text);
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.dex-wrap [hidden] { display: none !important; }
+.dex-wrap button { font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.dex-wrap button:focus-visible, .dex-wrap [role="button"]:focus-visible {
+  outline: 2px solid var(--d-accent);
+  outline-offset: 3px;
+}
+
+/* ---------- 수집 현황 헤더 ---------- */
+.dex-summary {
+  position: relative;
+  border-radius: 14px;
+  padding: 14px 14px 13px;
+  background: var(--d-surface);
+  border: 1px solid var(--d-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dex-summary.is-complete {
+  border-color: rgba(212, 168, 75, .45);
+  background: linear-gradient(180deg, rgba(212, 168, 75, .08), rgba(212, 168, 75, .015) 70%), var(--d-surface);
+}
+.dex-complete-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 168, 75, .34);
+  background: rgba(212, 168, 75, .08);
+}
+.dex-complete-badge {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(212, 168, 75, .16);
+  border: 1px solid rgba(212, 168, 75, .4);
+  color: var(--d-gold-bright);
+}
+.dex-complete-badge i { font-style: normal; font-size: 1.05rem; line-height: 1; }
+.dex-complete-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dex-complete-text b {
+  font-family: var(--d-display);
+  font-weight: 800;
+  font-size: .95rem;
+  letter-spacing: -.01em;
+  line-height: 1.2;
+  color: var(--d-gold-bright);
+}
+.dex-complete-text small { font-size: .72rem; font-weight: 600; color: #c4b388; line-height: 1.35; word-break: keep-all; }
+.dex-sum-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dex-sum-label {
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: var(--d-muted);
+  margin-bottom: 4px;
+}
+.dex-sum-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dex-sum-pct {
+  font-family: var(--d-display);
+  font-size: 2.1rem;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  color: var(--d-text);
+  font-variant-numeric: tabular-nums;
+}
+.dex-sum-pct small { font-size: 1.05rem; font-weight: 700; color: var(--d-muted); margin-left: 1px; }
+.dex-sum-frac { font-size: .8rem; font-weight: 600; color: var(--d-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dex-sum-frac b { color: var(--d-text); font-weight: 800; }
+.dex-sum-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.dex-sum-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: .76rem;
+  color: var(--d-muted);
+  white-space: nowrap;
+}
+.dex-sum-chip strong { color: var(--d-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dex-sum-chip.is-gold strong { color: var(--d-gold); }
+.dex-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .07);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45);
+  overflow: hidden;
+}
+.dex-bar-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5a8fc8 0%, #6aa7e8 100%);
+  transition: width .55s cubic-bezier(.22, .8, .24, 1);
+  min-width: 0;
+}
+.dex-summary.is-complete .dex-bar-fill {
+  background: linear-gradient(90deg, #a9833d 0%, #d4a84b 100%);
+}
+.dex-sum-foot { font-size: .74rem; color: var(--d-muted); text-align: center; line-height: 1.45; }
+.dex-sum-foot.is-complete { color: var(--d-gold); font-weight: 700; }
+
+/* ---------- 이름 검색 ---------- */
+.dex-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 4px 0 12px;
+  border-radius: 12px;
+  background: var(--d-surface);
+  border: 1px solid var(--d-border);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.dex-search:focus-within {
+  border-color: rgba(106, 167, 232, .55);
+  box-shadow: 0 0 0 1px rgba(106, 167, 232, .2);
+}
+.dex-search-ico {
+  flex: none;
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  color: var(--d-muted);
+}
+.dex-search-ico svg { width: 18px; height: 18px; display: block; }
+.dex-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--d-text);
+  font-family: inherit;
+  font-size: .9rem;
+  font-weight: 600;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.dex-search-input::placeholder { color: #6f7684; font-weight: 500; }
+.dex-search-input::-webkit-search-cancel-button,
+.dex-search-input::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+.dex-search-clear {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--d-muted);
+  font-size: .95rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dex-search-clear:active { background: rgba(255, 255, 255, .06); }
+
+/* ---------- 필터 칩 (가로 스크롤 안전) ---------- */
+.dex-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--d-surface);
+  border: 1px solid var(--d-border);
+  min-width: 0;
+}
+.dex-filter-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  min-width: 0;
+  padding: 1px;
+  margin: -1px;
+}
+.dex-filter-row::-webkit-scrollbar { display: none; }
+.dex-filter-row + .dex-filter-row {
+  border-top: 1px solid rgba(255, 255, 255, .055);
+  padding-top: 9px;
+  margin-top: 0;
+}
+.dex-chip {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--d-border);
+  background: rgba(255, 255, 255, .025);
+  color: var(--d-muted);
+  font-size: .82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: transform .1s ease, border-color .15s ease, background .15s ease, color .15s ease;
+}
+.dex-chip:active { transform: scale(.96); }
+.dex-chip-el { padding: 0 11px; font-size: 1rem; }
+.dex-chip-el .dex-chip-el-name { font-size: .74rem; font-weight: 700; }
+.dex-chip.is-active {
+  color: var(--d-text);
+  border-color: var(--chip, var(--d-gold));
+  background: rgba(255, 255, 255, .07);
+}
+.dex-chip-rar { font-family: var(--d-display); font-weight: 800; font-size: .8rem; letter-spacing: .02em; }
+.dex-rar-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--chip, #9aa1ad); }
+
+/* ---------- 결과 바 ---------- */
+.dex-result-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; min-height: 30px; padding: 0 2px; }
+.dex-result-count { font-size: .78rem; color: var(--d-muted); font-variant-numeric: tabular-nums; }
+.dex-result-count b { color: var(--d-text); font-weight: 800; }
+.dex-result-hint { font-size: .72rem; color: #6f7684; }
+.dex-reset-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--d-border);
+  background: var(--d-surface2);
+  color: var(--d-text);
+  font-size: .76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dex-reset-btn:active { transform: scale(.96); }
+
+/* ---------- 카드 그리드 (컴팩트) ---------- */
+.dex-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px 7px;
+  align-items: start;
+}
+@media (min-width: 560px) { .dex-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px 9px; } }
+@media (min-width: 760px) { .dex-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 10px; } }
+@media (min-width: 1040px) { .dex-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 359px) {
+  .dex-grid { gap: 8px 6px; }
+  .dex-chip { padding: 0 9px; min-width: 42px; }
+  .dex-chip-el { padding: 0 9px; gap: 3px; }
+  .dex-chip-el-name { font-size: .68rem; }
+}
+
+.dex-cell {
+  position: relative;
+  min-width: 0;
+  border-radius: 11px;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .16s cubic-bezier(.22, .8, .24, 1);
+}
+.dex-cell:active { transform: scale(.955); transition-duration: .08s; }
+.dex-cell:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .dex-cell:hover { transform: translateY(-2px); z-index: 2; }
+  .dex-cell:hover .dex-card-face { filter: drop-shadow(0 8px 12px rgba(0, 0, 0, .45)); }
+  .dex-cell.is-locked:hover { transform: translateY(-1px); }
+}
+.dex-cell[data-owned="1"] .tcg-card { width: 100%; }
+.dex-card-face {
+  position: relative;
+  width: 100%;
+  border-radius: 11px;
+  pointer-events: none;
+  transition: filter .18s ease;
+}
+.dex-card-face > * { width: 100%; }
+.dex-wrap .tcg-card { border-radius: 11px; }
+.dex-wrap .tcg-card.is-compact .tcg-card-top { padding: 4px 5px 0; }
+.dex-wrap .tcg-card.is-compact .tcg-card-art { margin: 3px 4px 0; }
+.dex-wrap .tcg-card.is-compact .tcg-card-foot { padding: 2px 5px 3px; }
+
+.dex-badge {
+  position: absolute;
+  z-index: 3;
+  font-size: .62rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.dex-count {
+  top: 4px;
+  right: 4px;
+  background: rgba(10, 11, 14, .84);
+  color: #f3f4f6;
+  border: 1px solid rgba(255, 255, 255, .2);
+}
+.dex-level {
+  left: 4px;
+  bottom: 4px;
+  background: rgba(10, 11, 14, .84);
+  color: #c3c8d1;
+  border: 1px solid rgba(255, 255, 255, .16);
+}
+.dex-level.is-high {
+  color: var(--d-gold-ink);
+  background: linear-gradient(180deg, #e0bd6d, #c0913c);
+  border-color: rgba(0, 0, 0, .24);
+}
+
+/* ---------- 미보유(실루엣) 카드 ---------- */
+.dex-cell.is-locked .tcg-card { box-shadow: none; }
+.dex-cell.is-locked:active { transform: scale(.96); }
+.dex-cell.is-shake { animation: dex-shake .32s ease; }
+
+/* ---------- 빈 상태 ---------- */
+.dex-empty {
+  grid-column: 1 / -1;
+  padding: 30px 16px;
+  text-align: center;
+  border: 1px dashed var(--d-border);
+  border-radius: 14px;
+  color: var(--d-muted);
+  font-size: .86rem;
+  line-height: 1.7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.dex-empty-ico { font-size: 1.7rem; line-height: 1; opacity: .8; }
+.dex-btn {
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--d-border);
+  background: var(--d-surface2);
+  color: var(--d-text);
+  font-family: var(--d-display);
+  font-weight: 700;
+  font-size: .86rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.dex-btn.is-gold {
+  background: linear-gradient(180deg, #ddb55f 0%, #c8973d 100%);
+  color: var(--d-gold-ink);
+  border-color: rgba(255, 255, 255, .14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32);
+}
+.dex-btn:active { transform: scale(.97); }
+
+/* ---------- 폴백 상세 모달 (GameUI.openCardModal이 없을 때만) ---------- */
+.dex-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  font-family: 'Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+}
+.dex-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 6, 8, .78);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.dex-modal-panel {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 18px;
+  padding: 20px 18px 18px;
+  background: linear-gradient(180deg, var(--surface-2, #20242c) 0%, var(--surface, #181b21) 62%, #131519 100%);
+  border: 1px solid var(--border-strong, rgba(255,255,255,.16));
+  box-shadow: 0 24px 56px rgba(0, 0, 0, .58);
+  color: var(--text, #f3f4f6);
+  animation: dex-modal-in .22s cubic-bezier(.22, .8, .24, 1) both;
+}
+.dex-modal-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(16, 18, 22, .66);
+  color: #f3f4f6;
+  font-size: 1rem;
+  cursor: pointer;
+  z-index: 2;
+}
+.dex-modal-card { width: min(66vw, 220px); margin: 4px auto 14px; }
+.dex-modal-card > * { width: 100%; }
+.dex-modal-name {
+  font-family: var(--d-display);
+  font-weight: 800;
+  font-size: 1.25rem;
+  letter-spacing: -.015em;
+  text-align: center;
+  margin-bottom: 6px;
+}
+.dex-modal-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 10px; }
+.dex-modal-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: .72rem;
+  font-weight: 700;
+  border: 1px solid currentColor;
+  color: var(--tag, #8b92a0);
+  background: rgba(255, 255, 255, .03);
+}
+.dex-modal-stats {
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .03);
+  border: 1px solid rgba(255, 255, 255, .07);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: .82rem;
+  margin-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.dex-modal-stat-row { display: flex; justify-content: space-between; gap: 8px; }
+.dex-modal-stat-row b { font-weight: 800; }
+.dex-modal-stat-row .dex-modal-atk { color: var(--muted, #8b92a0); font-size: .8rem; text-align: right; }
+.dex-modal-desc { margin: 0 0 12px; font-size: .82rem; line-height: 1.6; color: var(--muted, #8b92a0); text-align: center; }
+.dex-modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* ---------- 공용 토스트(폴백) ---------- */
+.dex-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  transform: translate(-50%, 12px);
+  z-index: 9999;
+  max-width: min(86vw, 420px);
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: rgba(27, 30, 36, .96);
+  border: 1px solid rgba(255, 255, 255, .16);
+  color: #f3f4f6;
+  font-family: 'Pretendard', -apple-system, 'Apple SD Gothic Neo', sans-serif;
+  font-size: .84rem;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s ease, transform .2s ease;
+}
+.dex-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- 폴백 카드 ---------- */
+.dex-fb-art { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 2rem; background: linear-gradient(160deg, #232730, #14161b); }
+.dex-fb-artwrap { flex: 1; min-height: 0; overflow: hidden; }
+.dex-fb-meta { padding: 4px 6px; display: flex; flex-direction: column; gap: 1px; background: rgba(0, 0, 0, .4); }
+.dex-fb-rar { font-size: .58rem; font-weight: 800; letter-spacing: .08em; }
+.dex-fb-name { font-family: var(--d-display); font-weight: 700; font-size: clamp(.5rem, 2.6vw, .8rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dex-wrap .tcg-card:not(.tcg-card--art) { min-width: 0; }
+
+/* ---------- 키프레임 ---------- */
+@keyframes dex-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  45% { transform: translateX(3px); }
+  70% { transform: translateX(-2px); }
+  85% { transform: translateX(1.5px); }
+}
+@keyframes dex-modal-in {
+  from { opacity: 0; transform: translateY(12px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dex-wrap *, .dex-wrap *::before, .dex-wrap *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+`;
+
+  function ensureStyles() {
+    if (document.getElementById('dex-styles')) return;
+    var s = document.createElement('style');
+    s.id = 'dex-styles';
+    s.textContent = CSS;
+    (document.head || document.documentElement).appendChild(s);
+  }
+
+  /* ============================ 모듈 상태 ============================ */
+  var rootEl = null;
+  var token = 0;
+  var unsub = null;
+  var filterEl = 'all';
+  var filterRar = 'all';
+  var searchQuery = '';
+  var modalEl = null;
+  var modalKeyHandler = null;
+
+  function captureScroll() {
+    var doc = document.scrollingElement || document.documentElement;
+    var arr = [];
+    try { arr.push([window, window.scrollY || (doc ? doc.scrollTop : 0) || 0]); } catch (e) {}
+    try { if (doc) arr.push([doc, doc.scrollTop || 0]); } catch (e) {}
+    if (rootEl) {
+      var n = rootEl;
+      var guard = 0;
+      while (n && n !== document.body && guard < 20) {
+        if (n.scrollTop) arr.push([n, n.scrollTop]);
+        n = n.parentElement; guard++;
+      }
+    }
+    return arr;
+  }
+  function restoreScroll(arr) {
+    if (!arr) return;
+    for (var i = 0; i < arr.length; i++) {
+      try {
+        if (arr[i][0] === window) window.scrollTo(0, arr[i][1]);
+        else arr[i][0].scrollTop = arr[i][1];
+      } catch (e) {}
+    }
+  }
+
+  /* ============================ 데이터 ============================ */
+  function collectionStats(cards) {
+    var st = state();
+    var unique = null, copies = null;
+    try { if (st && typeof st.getUniqueOwnedCount === 'function') unique = num(st.getUniqueOwnedCount(), 0); } catch (e) {}
+    try { if (st && typeof st.getTotalCardCount === 'function') copies = num(st.getTotalCardCount(), 0); } catch (e) {}
+    if (unique === null || copies === null) {
+      var u = 0, c = 0;
+      for (var i = 0; i < cards.length; i++) {
+        var n = getCount(cards[i].id);
+        if (n > 0) u++;
+        c += n;
+      }
+      if (unique === null) unique = u;
+      if (copies === null) copies = c;
+    }
+    return { unique: unique, copies: copies, total: cards.length };
+  }
+
+  function elementFilterDefs() {
+    var els = cfg().ELEMENTS || {};
+    var defs = [{ id: 'all', label: '전체', aria: '전체 속성', color: '#d4a84b', isEmoji: false }];
+    var order = ['fire', 'water', 'grass', 'lightning', 'colorless'];
+    var keys = Object.keys(els);
+    var all = order.filter(function (k) { return els[k]; });
+    keys.forEach(function (k) { if (all.indexOf(k) === -1) all.push(k); });
+    all.forEach(function (k) {
+      var info = els[k] || {};
+      defs.push({
+        id: k,
+        label: info.emoji || '',
+        name: info.name || k,
+        aria: (info.name || k) + ' 속성',
+        color: info.color || '#94a3b8',
+        isEmoji: true
+      });
+    });
+    return defs;
+  }
+
+  function rarityFilterDefs() {
+    var rar = cfg().RARITIES || {};
+    var order = ['C', 'R', 'SR', 'UR'];
+    Object.keys(rar).forEach(function (k) { if (order.indexOf(k) === -1) order.push(k); });
+    var defs = [{ id: 'ALL', label: 'ALL', aria: '전체 등급', color: '#d4a84b' }];
+    order.forEach(function (k) {
+      if (!rar[k]) return;
+      var col = rarityColor(k) || rar[k].color;
+      defs.push({ id: k, label: k, aria: (rar[k].name || rarityLabel(k)) + ' 등급', color: col, isRar: true });
+    });
+    return defs;
+  }
+
+  /* ============================ HTML 조각 ============================ */
+  function summaryHTML(stats) {
+    var total = stats.total || 0;
+    var unique = Math.min(stats.unique || 0, total);
+    var pct = total > 0 ? Math.round((unique / total) * 100) : 0;
+    if (pct > 100) pct = 100;
+    var unowned = Math.max(0, total - unique);
+    var complete = total > 0 && unique >= total;
+    var completeBanner = complete
+      ? '<div class="dex-complete-banner" role="status">' +
+          '<span class="dex-complete-badge" aria-hidden="true"><i>\u25C6</i></span>' +
+          '<span class="dex-complete-text"><b>도감 완성</b><small>모든 카드를 모았어요. 최고의 트레이너예요.</small></span>' +
+        '</div>'
+      : '';
+    return (
+      '<section class="dex-summary' + (complete ? ' is-complete' : '') + '" aria-label="도감 수집 현황">' +
+        '<div class="dex-sum-top">' +
+          '<div class="dex-sum-left">' +
+            '<div class="dex-sum-label">도감 수집률</div>' +
+            '<div class="dex-sum-main">' +
+              '<span class="dex-sum-pct">' + pct + '<small>%</small></span>' +
+              '<span class="dex-sum-frac">보유 <b>' + unique + '</b> / 전체 <b>' + total + '</b></span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="dex-sum-right">' +
+            '<div class="dex-sum-chip">총 보유 <strong>' + stats.copies + '장</strong></div>' +
+            '<div class="dex-sum-chip is-gold">미수집 <strong>' + unowned + '종</strong></div>' +
+          '</div>' +
+        '</div>' +
+        completeBanner +
+        '<div class="dex-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="도감 수집률 ' + pct + '퍼센트">' +
+          '<div class="dex-bar-fill" style="width:' + pct + '%"></div>' +
+        '</div>' +
+        (complete
+          ? ''
+          : '<div class="dex-sum-foot">카드 ' + unowned + '종을 더 모으면 도감 완성! 가챠에서 팩을 열어 보세요.</div>') +
+      '</section>'
+    );
+  }
+
+  function filtersHTML() {
+    var elDefs = elementFilterDefs();
+    var elChips = '';
+    for (var i = 0; i < elDefs.length; i++) {
+      var d = elDefs[i];
+      var active = filterEl === d.id;
+      elChips += (
+        '<button type="button" class="dex-chip dex-chip-el' + (active ? ' is-active' : '') + '" data-dex-filter="el" data-val="' + esc(d.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" aria-label="' + esc(d.aria) + '" style="--chip:' + esc(d.color) + '">' +
+          (d.isEmoji ? '<span aria-hidden="true">' + esc(d.label) + '</span><span class="dex-chip-el-name" aria-hidden="true">' + esc(d.name) + '</span>' : esc(d.label)) +
+        '</button>'
+      );
+    }
+    var rarDefs = rarityFilterDefs();
+    var rarChips = '';
+    for (var j = 0; j < rarDefs.length; j++) {
+      var r = rarDefs[j];
+      var act = filterRar === r.id;
+      rarChips += (
+        '<button type="button" class="dex-chip dex-chip-rar' + (act ? ' is-active' : '') + '" data-dex-filter="rar" data-val="' + esc(r.id) + '" aria-pressed="' + (act ? 'true' : 'false') + '" aria-label="' + esc(r.aria) + '" style="--chip:' + esc(r.color) + '">' +
+          (r.isRar ? '<i class="dex-rar-dot" aria-hidden="true"></i>' : '') + esc(r.label) +
+        '</button>'
+      );
+    }
+    return (
+      '<div class="dex-filters" role="group" aria-label="도감 필터">' +
+        '<div class="dex-filter-row" role="group" aria-label="속성 필터">' + elChips + '</div>' +
+        '<div class="dex-filter-row" role="group" aria-label="등급 필터">' + rarChips + '</div>' +
+      '</div>'
+    );
+  }
+
+  /* ----- 이름 검색 + 결과 영역 부분 갱신 ----- */
+  function normSearch(v) {
+    return String(v == null ? '' : v).toLowerCase().replace(/\s+/g, '');
+  }
+  function matchesSearch(card) {
+    var q = normSearch(searchQuery);
+    if (!q) return true;
+    if (!card) return false;
+    var hay = normSearch([card.name, card.desc, card.effectText].join(' '));
+    if (hay.indexOf(q) !== -1) return true;
+    var atks = Array.isArray(card.attacks) ? card.attacks : [];
+    for (var i = 0; i < atks.length; i++) {
+      if (atks[i] && normSearch(atks[i].name).indexOf(q) !== -1) return true;
+    }
+    return false;
+  }
+  function isFilteredAny() {
+    return filterEl !== 'all' || filterRar !== 'all' || normSearch(searchQuery).length > 0;
+  }
+  function searchHTML() {
+    var q = searchQuery || '';
+    return (
+      '<div class="dex-search" role="search">' +
+        '<span class="dex-search-ico" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4l4.4 4.4"/></svg>' +
+        '</span>' +
+        '<input type="search" class="dex-search-input" id="dex-search-input" data-dex-search placeholder="카드 이름으로 검색" aria-label="카드 이름으로 검색" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" value="' + esc(q) + '">' +
+        '<button type="button" class="dex-search-clear" data-dex-action="clear-search" aria-label="검색어 지우기"' + (q ? '' : ' hidden') + '>\u2715</button>' +
+      '</div>'
+    );
+  }
+  function resultBarHTML(listCount, totalCount) {
+    var filtered = isFilteredAny();
+    var searching = normSearch(searchQuery).length > 0;
+    return (
+      '<span class="dex-result-count"><b>' + listCount + '</b> / ' + totalCount + '종 표시 중' +
+        (searching ? ' · 검색어 포함' : '') + '</span>' +
+      (filtered
+        ? '<button type="button" class="dex-reset-btn" data-dex-action="reset">\u21BA 필터 초기화</button>'
+        : '<span class="dex-result-hint">카드를 탭하면 크게 볼 수 있어요</span>')
+    );
+  }
+  function refreshResultArea() {
+    if (!rootEl) return;
+    var cards = cardsList();
+    var list = filteredCards();
+    var grid = rootEl.querySelector('.dex-grid');
+    if (grid) grid.innerHTML = gridHTML(list);
+    var bar = rootEl.querySelector('.dex-result-bar');
+    if (bar) bar.innerHTML = resultBarHTML(list.length, cards.length);
+    var clearBtn = rootEl.querySelector('.dex-search-clear');
+    if (clearBtn) {
+      if (searchQuery) clearBtn.removeAttribute('hidden');
+      else clearBtn.setAttribute('hidden', '');
+    }
+  }
+  function clearSearch() {
+    searchQuery = '';
+    play('tap');
+    var input = rootEl ? rootEl.querySelector('[data-dex-search]') : null;
+    if (input) {
+      input.value = '';
+      try { input.focus({ preventScroll: true }); } catch (e) { try { input.focus(); } catch (e2) {} }
+    }
+    refreshResultArea();
+  }
+
+  function ownedCellHTML(card) {
+    var id = card.id;
+    var count = getCount(id);
+    var level = getLevel(id);
+    var rar = String(card.rarity || 'C').toUpperCase();
+    var aria = (card.name || '카드') + ', ' + rarityLabel(rar) + ', ' + count + '장 보유, Lv.' + level;
+    // CardArt 카드에는 수량(xN)·레벨(Lv.N) 배지가 내장되어 있다. 폴백 카드일 때만 직접 뱃지를 붙인다.
+    var ownBadges = hasCardArt() ? '' : (
+      '<span class="dex-badge dex-count" aria-hidden="true">x' + count + '</span>' +
+      '<span class="dex-badge dex-level' + (level >= 3 ? ' is-high' : '') + '" aria-hidden="true">Lv.' + level + '</span>'
+    );
+    return (
+      '<div class="dex-cell" role="button" tabindex="0" data-dex-cell data-card-id="' + esc(id) + '" data-owned="1" aria-label="' + esc(aria) + '">' +
+        '<div class="dex-card-face">' +
+          cardHTML(card, { owned: true, level: level, count: count, compact: true }) +
+        '</div>' +
+        ownBadges +
+      '</div>'
+    );
+  }
+
+  function lockedCellHTML(card) {
+    return (
+      '<div class="dex-cell is-locked" role="button" tabindex="0" data-dex-cell data-card-id="' + esc(card.id) + '" data-owned="0" aria-label="아직 수집하지 못한 카드">' +
+        '<div class="dex-card-face">' +
+          cardHTML(card, { locked: true, compact: true }) +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function filteredCards() {
+    var cards = cardsList();
+    var out = [];
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      if (!card) continue;
+      if (filterEl !== 'all' && card.element !== filterEl) continue;
+      if (filterRar !== 'all' && String(card.rarity || '').toUpperCase() !== filterRar) continue;
+      if (!matchesSearch(card)) continue;
+      out.push(card);
+    }
+    return out;
+  }
+
+  function gridHTML(list) {
+    if (!list.length) {
+      var filtered = isFilteredAny();
+      var searching = normSearch(searchQuery).length > 0;
+      return (
+        '<div class="dex-empty">' +
+          '<div class="dex-empty-ico" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4l4.4 4.4"/></svg>' +
+          '</div>' +
+          '<div>' + (filtered ? (searching ? '검색어에 맞는 카드가 없어요.' : '조건에 맞는 카드가 없어요.') : '아직 도감에 표시할 카드가 없어요.') + '</div>' +
+          (filtered ? '<button type="button" class="dex-btn" data-dex-action="reset">\u21BA 필터 초기화</button>' : '') +
+        '</div>'
+      );
+    }
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var card = list[i];
+      if (getCount(card.id) > 0) html += ownedCellHTML(card);
+      else html += lockedCellHTML(card);
+    }
+    return html;
+  }
+
+  /* ============================ 렌더링 ============================ */
+  function draw() {
+    if (!rootEl) return;
+    var scroll = captureScroll();
+    var cards = cardsList();
+    var list = filteredCards();
+    var stats = collectionStats(cards);
+
+    var html = (
+      '<div class="dex-wrap">' +
+        summaryHTML(stats) +
+        filtersHTML() +
+        searchHTML() +
+        '<div class="dex-result-bar">' + resultBarHTML(list.length, cards.length) + '</div>' +
+        '<div class="dex-grid">' + gridHTML(list) + '</div>' +
+      '</div>'
+    );
+
+    rootEl.innerHTML = html;
+    restoreScroll(scroll);
+  }
+
+  /* ============================ 필터 ============================ */
+  function setFilter(kind, val) {
+    if (kind === 'el') {
+      filterEl = (val === 'all') ? 'all' : String(val || 'all');
+    } else if (kind === 'rar') {
+      var v = String(val || 'ALL').toUpperCase();
+      filterRar = (v === 'ALL') ? 'all' : v;
+    }
+    play('tap');
+    draw();
+    // 필터가 바뀌면 결과가 바로 보이도록 그리드 상단으로 부드럽게
+    try {
+      var grid = rootEl ? rootEl.querySelector('.dex-grid') : null;
+      if (grid) {
+        var topOff = 88;
+        try {
+          var tb = document.querySelector('.topbar');
+          if (tb) { var h = tb.getBoundingClientRect().height; if (h > 0) topOff = h + 12; }
+        } catch (eTb) {}
+        var rect = grid.getBoundingClientRect();
+        if (rect.top < topOff || rect.top > window.innerHeight * 0.7) {
+          var y = Math.max(0, (window.scrollY || 0) + rect.top - topOff);
+          window.scrollTo({ top: y, behavior: 'smooth' });
+        }
+      }
+    } catch (e) {}
+  }
+  function resetFilters() {
+    filterEl = 'all';
+    filterRar = 'all';
+    searchQuery = '';
+    play('tap');
+    draw();
+  }
+
+  /* ============================ 카드 열기 / 폴백 모달 ============================ */
+  function openCard(card) {
+    if (window.GameUI && typeof window.GameUI.openCardModal === 'function') {
+      try { window.GameUI.openCardModal(card.id); return; } catch (e) {}
+    }
+    openFallbackModal(card);
+  }
+
+  function closeFallbackModal() {
+    if (modalKeyHandler) {
+      document.removeEventListener('keydown', modalKeyHandler);
+      modalKeyHandler = null;
+    }
+    if (modalEl && modalEl.parentNode) {
+      try { modalEl.parentNode.removeChild(modalEl); } catch (e) {}
+    }
+    modalEl = null;
+  }
+
+  function statRowsHTML(card) {
+    var st = state();
+    var stats = null;
+    try { if (st && typeof st.getCardStats === 'function') stats = st.getCardStats(card); } catch (e) {}
+    if (!stats) stats = { hp: card.hp, attacks: card.attacks || [] };
+    var rows = '';
+    if (stats.hp != null) {
+      rows += '<div class="dex-modal-stat-row"><span>HP</span><b>' + num(stats.hp, 0) + '</b></div>';
+    }
+    var atks = Array.isArray(stats.attacks) ? stats.attacks : (Array.isArray(card.attacks) ? card.attacks : []);
+    for (var i = 0; i < atks.length; i++) {
+      var a = atks[i] || {};
+      var dmg = a.damage != null ? a.damage : a.dmg;
+      rows += (
+        '<div class="dex-modal-stat-row">' +
+          '<span class="dex-modal-atk">' + esc(a.name || '기술') + (dmg != null ? ' <b style="color:var(--text,#f3f4f6)">' + num(dmg, 0) + '</b>' : '') + '</span>' +
+        '</div>'
+      );
+    }
+    if (card.effectText) {
+      rows += '<div class="dex-modal-stat-row"><span class="dex-modal-atk">' + esc(card.effectText) + '</span></div>';
+    }
+    return rows;
+  }
+
+  function openFallbackModal(card) {
+    closeFallbackModal();
+    var level = getLevel(card.id);
+    var count = getCount(card.id);
+    var el = elementInfo(card.element);
+    var rar = String(card.rarity || 'C').toUpperCase();
+    var rarCol = rarityColor(rar);
+    var ov = document.createElement('div');
+    ov.className = 'dex-modal';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-label', (card.name || '카드') + ' 상세');
+    ov.innerHTML = (
+      '<div class="dex-modal-backdrop" data-dex-modal-close></div>' +
+      '<div class="dex-modal-panel" role="document">' +
+        '<button type="button" class="dex-modal-close" data-dex-modal-close aria-label="닫기">✕</button>' +
+        '<div class="dex-modal-card">' + cardHTML(card, { owned: true, level: level, count: count }) + '</div>' +
+        '<div class="dex-modal-name">' + esc(card.name || '') + '</div>' +
+        '<div class="dex-modal-tags">' +
+          '<span class="dex-modal-tag" style="--tag:' + esc(rarCol) + '">' + esc(rar) + ' · ' + esc(rarityLabel(rar)) + '</span>' +
+          '<span class="dex-modal-tag" style="--tag:' + esc(el.color || '#94a3b8') + '">' + esc(el.emoji || '') + ' ' + esc(el.name || '') + '</span>' +
+          '<span class="dex-modal-tag" style="--tag:#d4a84b">Lv.' + level + '</span>' +
+          '<span class="dex-modal-tag" style="--tag:#6aa7e8">x' + count + ' 보유</span>' +
+        '</div>' +
+        '<div class="dex-modal-stats">' + statRowsHTML(card) + '</div>' +
+        (card.desc ? '<p class="dex-modal-desc">' + esc(card.desc) + '</p>' : '') +
+        '<div class="dex-modal-actions">' +
+          '<button type="button" class="dex-btn" data-dex-modal-close>닫기</button>' +
+          '<button type="button" class="dex-btn is-gold" data-dex-go-upgrade>강화하러 가기</button>' +
+        '</div>' +
+      '</div>'
+    );
+    document.body.appendChild(ov);
+    modalEl = ov;
+    modalKeyHandler = function (e) { if (e.key === 'Escape') closeFallbackModal(); };
+    document.addEventListener('keydown', modalKeyHandler);
+    ov.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('[data-dex-modal-close], [data-dex-go-upgrade]') : null;
+      if (!t) return;
+      if (t.hasAttribute('data-dex-go-upgrade')) {
+        closeFallbackModal();
+        if (window.GameUI && typeof window.GameUI.switchTab === 'function') {
+          try { window.GameUI.switchTab('upgrade'); } catch (err) {}
+        } else {
+          uiToast('강화 탭에서 카드를 강화할 수 있어요.');
+        }
+        return;
+      }
+      closeFallbackModal();
+    });
+  }
+
+  /* ============================ 이벤트 ============================ */
+  function shakeCell(cell) {
+    if (!cell) return;
+    cell.classList.remove('is-shake');
+    // 리플로우 강제 후 다시 애니메이션
+    void cell.offsetWidth;
+    cell.classList.add('is-shake');
+    setTimeout(function () { if (cell) cell.classList.remove('is-shake'); }, 420);
+  }
+
+  function onCellTap(cell) {
+    if (!cell) return;
+    var id = cell.getAttribute('data-card-id');
+    var owned = cell.getAttribute('data-owned') === '1';
+    if (!owned) {
+      play('tap');
+      uiToast('아직 수집하지 못한 카드예요! 가챠에서 만나보세요.');
+      shakeCell(cell);
+      return;
+    }
+    var card = getCardById(id);
+    if (!card) return;
+    play('tap');
+    openCard(card);
+  }
+
+  function onClick(e) {
+    if (!isActiveRoot()) return;
+    var t = e.target && e.target.closest ? e.target.closest('[data-dex-filter], [data-dex-cell], [data-dex-action]') : null;
+    if (!t || !rootEl.contains(t)) return;
+    if (t.hasAttribute('data-dex-filter')) {
+      setFilter(t.getAttribute('data-dex-filter'), t.getAttribute('data-val'));
+      return;
+    }
+    if (t.hasAttribute('data-dex-cell')) {
+      onCellTap(t);
+      return;
+    }
+    var act = t.getAttribute('data-dex-action');
+    if (act === 'reset') { resetFilters(); return; }
+    if (act === 'clear-search') { clearSearch(); return; }
+  }
+
+  function onInput(e) {
+    if (!isActiveRoot()) return;
+    var t = e && e.target;
+    if (!t || !t.hasAttribute || !t.hasAttribute('data-dex-search')) return;
+    var next = String(t.value == null ? '' : t.value);
+    if (next === searchQuery) return;
+    searchQuery = next;
+    refreshResultArea();
+  }
+
+  function onKeyDown(e) {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    if (!isActiveRoot()) return;
+    var t = e.target && e.target.closest ? e.target.closest('[data-dex-cell]') : null;
+    if (!t || !rootEl.contains(t)) return;
+    e.preventDefault();
+    onCellTap(t);
+  }
+
+  function isActiveRoot() {
+    if (!rootEl) return false;
+    var first = rootEl.firstElementChild;
+    return !!(first && first.classList && first.classList.contains('dex-wrap'));
+  }
+
+  function bindRoot() {
+    if (!rootEl || rootEl.__epDexBound) return;
+    rootEl.__epDexBound = true;
+    rootEl.addEventListener('click', onClick);
+    rootEl.addEventListener('keydown', onKeyDown);
+    rootEl.addEventListener('input', onInput);
+  }
+
+  /* ============================ 공개 render ============================ */
+  function render(container) {
+    if (!container) return;
+    token++;
+    if (typeof unsub === 'function') { try { unsub(); } catch (e) {} }
+    unsub = null;
+
+    ensureStyles();
+    closeFallbackModal();
+
+    rootEl = container;
+    bindRoot();
+
+    filterEl = 'all';
+    filterRar = 'all';
+    searchQuery = '';
+
+    draw();
+
+    var st = state();
+    if (st && typeof st.onChange === 'function') {
+      var myToken = token;
+      try {
+        var off = st.onChange(function () {
+          if (myToken !== token) return;
+          if (!isActiveRoot()) return;
+          draw();
+        });
+        if (typeof off === 'function') unsub = off;
+      } catch (e) {}
+    }
+  }
+
+  window.GameTabs.dex = { render: render };
+})();
