@@ -245,7 +245,7 @@
       var rtClaimable = !!(rt && typeof rt === 'object' && rt.claimable === true);
       rows.push({
         id: id,
-        title: def.title || (rt && typeof rt === 'object' && rt.title) || '미션',
+        title: def.title || (rt && typeof rt === 'object' && rt.title) || '도전과제',
         desc: def.desc || (rt && typeof rt === 'object' && rt.desc) || '',
         emoji: def.emoji || (rt && typeof rt === 'object' && rt.emoji) || MISSION_ICONS[id] || '',
         target: target,
@@ -272,7 +272,7 @@
       dot.textContent = claimable > 0 ? String(claimable) : '';
     }
     if (btn) {
-      btn.setAttribute('aria-label', claimable > 0 ? ('일일 미션 — 받을 보상 ' + claimable + '개') : '일일 미션');
+      btn.setAttribute('aria-label', claimable > 0 ? ('도전과제 — 받을 보상 ' + claimable + '개') : '도전과제');
       btn.classList.toggle('has-notify', claimable > 0);
     }
   }
@@ -305,7 +305,7 @@
       body.innerHTML =
         '<div class="missions-empty">' +
           '<div class="missions-empty-ico" aria-hidden="true">️</div>' +
-          '<p>오늘의 미션을 준비하고 있어요.</p>' +
+          '<p>오늘의 도전과제를 준비하고 있어요.</p>' +
         '</div>';
       return;
     }
@@ -350,7 +350,7 @@
     html += '<div class="missions-foot">' +
       (claimableCount > 0
         ? '받을 수 있는 보상이 <b>' + claimableCount + '개</b> 있어요! '
-        : '미션을 달성하면 <b>받기</b> 버튼이 활성화돼요.') +
+        : '도전과제를 달성하면 <b>받기</b> 버튼이 활성화돼요.') +
       '</div>';
 
     body.innerHTML = html;
@@ -1273,7 +1273,7 @@
     'EX는 세지만 기절하면 2포인트 내줘요. 타이밍 잘 잡아요!',
     '후퇴할 땐 에너지가 들어요. 무작정 교체하다간 턴 손해!',
     '중복 카드 2장 + 100코인으로 합성 강화! 레벨이 쑥쑥 올라요.',
-    '일일 미션 보상 안 챙기면 티켓이랑 가루 아깝잖아요!',
+    '도전과제 보상 안 챙기면 티켓이랑 가루 아깝잖아요!',
     '배틀 중 카드를 꾹 누르면 상세 효과가 바로 떠요.',
     '강철과 투지의 격돌 팩, 격투·강철 덱 맞추기 딱 좋아요.',
     '용과 요정의 서약 팩에서 드래곤 라인업 한번 노려 봐요!',
