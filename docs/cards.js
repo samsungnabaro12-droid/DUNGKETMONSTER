@@ -77,6 +77,18 @@
     psychic: {
       id: 'psychic', name: '초능력', emoji: '', color: '#e879f9', bg: 'rgba(232,121,249,0.16)', weakTo: 'dark'
     },
+    fighting: {
+      id: 'fighting', name: '격투', emoji: '', color: '#ea580c', bg: 'rgba(234,88,12,0.16)', weakTo: 'psychic'
+    },
+    metal: {
+      id: 'metal', name: '강철', emoji: '', color: '#94a3b8', bg: 'rgba(148,163,184,0.16)', weakTo: 'fire'
+    },
+    dragon: {
+      id: 'dragon', name: '드래곤', emoji: '', color: '#8b5cf6', bg: 'rgba(139,92,246,0.16)', weakTo: 'fairy'
+    },
+    fairy: {
+      id: 'fairy', name: '페어리', emoji: '', color: '#f472b6', bg: 'rgba(244,114,182,0.16)', weakTo: 'metal'
+    },
     colorless: {
       id: 'colorless', name: '무색', emoji: '', color: '#cbd5e1', bg: 'rgba(203,213,225,0.16)', weakTo: null
     }
@@ -96,7 +108,7 @@
   var DECK_SIZE = 20;         // 덱 장수
   var MAX_COPIES = 2;         // 같은 카드 최대 보유(덱 투입) 매수
   var PACK_SIZE = 5;          // 팩 1개당 카드 수
-  var ENERGY_TYPES = ['fire', 'water', 'grass', 'lightning', 'dark', 'psychic'];
+  var ENERGY_TYPES = ['fire', 'water', 'grass', 'lightning', 'dark', 'psychic', 'fighting', 'metal', 'dragon', 'fairy'];
 
   // AI 상대 6단계 — deckIds 는 모두 20장 유효 덱 (카드 2장 이하, 기본 몬스터 1장 이상)
   var AI_OPPONENTS = [
@@ -1140,6 +1152,10 @@
     lightning: { b1: '#3b2304', b2: '#a16207', c1: '#fde047', c2: '#eab308', c3: '#fefce8', ink: '#713f12', glow: '#fde047', spark: '#fef08a' },
     dark:      { b1: '#120822', b2: '#4c1d95', c1: '#c4b5fd', c2: '#6d28d9', c3: '#ede9fe', ink: '#2e1065', glow: '#a855f7', spark: '#d8b4fe' },
     psychic:   { b1: '#2a0a2e', b2: '#86198f', c1: '#f0abfc', c2: '#a21caf', c3: '#fdf4ff', ink: '#701a75', glow: '#e879f9', spark: '#f5d0fe' },
+    fighting:  { b1: '#2d1206', b2: '#9a3412', c1: '#fdba74', c2: '#c2410c', c3: '#ffedd5', ink: '#7c2d12', glow: '#ea580c', spark: '#fed7aa' },
+    metal:     { b1: '#0f172a', b2: '#475569', c1: '#e2e8f0', c2: '#64748b', c3: '#f8fafc', ink: '#334155', glow: '#94a3b8', spark: '#e2e8f0' },
+    dragon:    { b1: '#1a0b2e', b2: '#5b21b6', c1: '#c4b5fd', c2: '#7c3aed', c3: '#fde68a', ink: '#3b0764', glow: '#8b5cf6', spark: '#fde68a' },
+    fairy:     { b1: '#310a24', b2: '#be185d', c1: '#fbcfe8', c2: '#ec4899', c3: '#fdf2f8', ink: '#831843', glow: '#f472b6', spark: '#fce7f3' },
     colorless: { b1: '#0f172a', b2: '#3b4a6b', c1: '#e2e8f0', c2: '#64748b', c3: '#fbbf24', ink: '#1e293b', glow: '#cbd5e1', spark: '#fbbf24' }
   };
 
@@ -1886,6 +1902,10 @@
     lightning: '<path d="M13.8 1.8 3.6 13.7h5.7l-1.1 8.5 11.8-12h-6.2l-.1-8.4Z"/>',
     dark: '<path d="M14.2 2.6a9.5 9.5 0 1 0 7.2 15.6A7.8 7.8 0 0 1 14.2 2.6Z"/><circle cx="18.4" cy="5.4" r="1.4"/>',
     psychic: '<path fill-rule="evenodd" d="M1.8 12S5.6 5.4 12 5.4 22.2 12 22.2 12 18.4 18.6 12 18.6 1.8 12 1.8 12Zm10.2 3.7a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4Z"/>',
+    fighting: '<path d="M5 10.5c0-1.1.9-2 2-2h1.5V6.8c0-.9.7-1.6 1.6-1.6h1.2v2h1.4v-2h1.2c.9 0 1.6.7 1.6 1.6v1.7H17c1.1 0 2 .9 2 2v3.8c0 2.9-2.4 5.2-5.3 5.2h-3.4A5.2 5.2 0 0 1 5 14.3v-3.8Z"/>',
+    metal: '<path d="M12 2.2 20 6.8v9.4L12 20.8 4 16.2V6.8l8-4.6Zm0 3.1-5.2 3v6.4L12 17.7l5.2-3V8.3L12 5.3Z"/>',
+    dragon: '<path d="M12 2 15.8 7.6 22 9l-4.2 4.6.8 6.4L12 17l-6.6 3 .8-6.4L2 9l6.2-1.4L12 2Z"/>',
+    fairy: '<path d="M12 2.4c1.3 4.2 3.4 6.3 7.6 7.6-4.2 1.3-6.3 3.4-7.6 7.6-1.3-4.2-3.4-6.3-7.6-7.6 4.2-1.3 6.3-3.4 7.6-7.6Z"/><circle cx="18.2" cy="18.2" r="2.2"/>',
     colorless: '<path d="M12 1.8l2.5 7.7 7.7 2.5-7.7 2.5L12 22.2l-2.5-7.7L1.8 12l7.7-2.5Z"/>'
   };
 

@@ -165,6 +165,16 @@
       id: 'darkpsychic', name: '어둠과 환상의 교차', eng: 'ECLIPSE & ILLUSION', elements: ['dark', 'psychic'],
       tone: '#a855f7', tone2: '#e879f9',
       desc: '어둠·초능력 속성 카드가 대폭 강화되어 등장해요'
+    },
+    {
+      id: 'fightmetal', name: '강철과 투지의 격돌', eng: 'IRON & SPIRIT CLASH', elements: ['fighting', 'metal'],
+      tone: '#ea580c', tone2: '#94a3b8',
+      desc: '격투·강철 속성 카드가 대폭 강화되어 등장해요'
+    },
+    {
+      id: 'dragonfairy', name: '용과 요정의 서약', eng: 'DRAGON & FAE OATH', elements: ['dragon', 'fairy', 'colorless'],
+      tone: '#8b5cf6', tone2: '#f472b6',
+      desc: '드래곤·페어리·무색 속성 카드가 대폭 강화되어 등장해요'
     }
   ];
   var PACK_BIAS_CHANCE = 0.85; // 속성 팩에서 같은 속성 카드로 치우칠 확률

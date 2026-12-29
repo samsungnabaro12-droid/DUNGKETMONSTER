@@ -63,7 +63,7 @@
   function elEmoji(id) { return elInfo(id).emoji; }
   function elColor(id) { return elInfo(id).color; }
 
-  var ENERGY_ELEMENTS = ['fire', 'water', 'grass', 'lightning', 'dark', 'psychic'];
+  var ENERGY_ELEMENTS = ['fire', 'water', 'grass', 'lightning', 'dark', 'psychic', 'fighting', 'metal', 'dragon', 'fairy'];
 
   function artHTML(card) {
     if (window.CardArt && typeof window.CardArt.renderArtwork === 'function') {
