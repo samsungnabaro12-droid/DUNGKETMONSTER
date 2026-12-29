@@ -2336,3 +2336,11 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
 .gacha-pack-tag {
   display: none !important;
 }
+
+/* v1.2.1 — wrap all 6 expansion pack tabs cleanly with zero right-edge clipping */
+.gacha-pack-select {
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  overflow: visible !important;
+}
