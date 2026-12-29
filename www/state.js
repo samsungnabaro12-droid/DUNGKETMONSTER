@@ -682,14 +682,17 @@
   /* --------------------------------------------------------------------------
    * 강화 (레벨 1 → MAX_LEVEL)
    *   레벨업 비용 표 (dust=가루, coins=코인)
-   *   Lv1→2: 가루 20, 코인 60   |   Lv2→3: 가루 40, 코인 120
-   *   Lv3→4: 가루 70, 코인 220  |   Lv4→5: 가루 110, 코인 380
+  /* --------------------------------------------------------------------------
+   * 카드 강화 (v1.2 전면 개편: 중복 카드 합성)
+   *   · 모든 레벨업: 100코인 + 같은 중복 카드 1장 소모 (예: 오만둥 2장 → 오만둥 Lv.2 1장)
+   *   · 강화 가루 불필요
    * ------------------------------------------------------------------------ */
+  var UPGRADE_COIN_COST = 100;
   var UPGRADE_COSTS = {
-    1: { dust: 20, coins: 60 },
-    2: { dust: 40, coins: 120 },
-    3: { dust: 70, coins: 220 },
-    4: { dust: 110, coins: 380 }
+    1: { dust: 0, coins: 100 },
+    2: { dust: 0, coins: 100 },
+    3: { dust: 0, coins: 100 },
+    4: { dust: 0, coins: 100 }
   };
 
   function getUpgradeCost(cardId) {
@@ -706,37 +709,35 @@
     }
 
     var owned = getCount(cardId);
+    var dupeOwned = Math.max(0, owned - 1);
     if (level >= maxLevel) {
       return {
         level: level, maxLevel: maxLevel, dust: 0, coins: 0, dupeNeeded: 0,
-        dupeOwned: Math.max(0, owned - 1), owned: owned,
+        dupeOwned: dupeOwned, owned: owned,
         canUpgrade: false, reason: '이미 최대 레벨입니다.', isMax: true, nextLevel: maxLevel
       };
     }
 
-    var cost = UPGRADE_COSTS[level] || { dust: 20 * level, coins: 60 * level };
-    var rar = rarities()[card.rarity] || { dustValue: 15 };
-    var dustValue = rar.dustValue || 15;
-    // dupeNeeded: 이 카드의 중복 카드(가루 환산) 몇 장어치에 해당하는 가루인지 (참고 정보)
-    var dupeNeeded = Math.max(1, Math.ceil(cost.dust / dustValue));
+    var dupeNeeded = 1;
+    var coinsCost = UPGRADE_COIN_COST;
 
     var canUpgrade = true;
     var reason = null;
     if (owned <= 0) {
       canUpgrade = false; reason = '보유하지 않은 카드입니다.';
-    } else if (state.currency.dust < cost.dust) {
-      canUpgrade = false; reason = '강화 가루가 부족합니다.';
-    } else if (!UNLIMITED_COINS && state.currency.coins < cost.coins) {
-      canUpgrade = false; reason = '코인이 부족합니다.';
+    } else if (dupeOwned < dupeNeeded) {
+      canUpgrade = false; reason = '같은 중복 카드가 1장 더 필요합니다. (현재 ' + owned + '장 보유)';
+    } else if (!UNLIMITED_COINS && state.currency.coins < coinsCost) {
+      canUpgrade = false; reason = '코인이 부족합니다. (100코인 필요)';
     }
 
     return {
       level: level,
       maxLevel: maxLevel,
-      dust: cost.dust,
-      coins: cost.coins,
+      dust: 0,
+      coins: coinsCost,
       dupeNeeded: dupeNeeded,
-      dupeOwned: Math.max(0, owned - 1),
+      dupeOwned: dupeOwned,
       owned: owned,
       canUpgrade: canUpgrade,
       reason: reason,
@@ -751,21 +752,46 @@
     if (!info.canUpgrade) {
       return { ok: false, reason: info.reason || '강화할 수 없습니다.', newLevel: info.level, level: info.level };
     }
-    state.currency.dust -= info.dust;
+    var curOwned = getCount(cardId);
+    var nextOwned = Math.max(1, curOwned - 1);
+    state.collection[cardId] = nextOwned;
     if (!UNLIMITED_COINS) state.currency.coins -= info.coins;
     else state.currency.coins = INFINITE_COINS_VALUE;
+
+    // 덱에 들어 있는 수량이 합성 후 보유 수량을 넘으면 초과분을 자동 정리
+    var trimmedFromDeck = false;
+    if (Array.isArray(state.deck)) {
+      var seenInDeck = 0;
+      var newDeck = [];
+      for (var d = 0; d < state.deck.length; d++) {
+        if (state.deck[d] === cardId) {
+          if (seenInDeck < nextOwned) {
+            newDeck.push(state.deck[d]);
+            seenInDeck++;
+          } else {
+            trimmedFromDeck = true;
+          }
+        } else {
+          newDeck.push(state.deck[d]);
+        }
+      }
+      if (trimmedFromDeck) state.deck = newDeck;
+    }
+
     var newLevel = Math.min(MAX_LEVEL, info.level + 1);
     state.levels[cardId] = newLevel;
     bumpMissionInternal('upgrade_card', 1);
-    save(['levels', 'currency', 'missions']);
+    save(['collection', 'deck', 'levels', 'currency', 'missions']);
     notify('upgrade');
     return {
       ok: true,
       reason: null,
       newLevel: newLevel,
       level: newLevel,
+      owned: nextOwned,
+      trimmedFromDeck: trimmedFromDeck,
       cardId: cardId,
-      cost: { dust: info.dust, coins: info.coins }
+      cost: { dust: 0, coins: info.coins, dupes: 1 }
     };
   }
 
@@ -876,9 +902,9 @@
       var have = state.collection[card.id] || 0;
       var isNew = have === 0;
       var dustAmount = 0;
-      if (have < MAX_COPIES) {
-        state.collection[card.id] = have + 1;
-      } else {
+      // v1.2: 중복 카드 합성 강화를 위해 보유 수량 상한 해제 (덱 편성만 최대 2장)
+      state.collection[card.id] = have + 1;
+      if (false) {
         dustAmount = (rar[card.rarity] && rar[card.rarity].dustValue) || 15;
         state.currency.dust += dustAmount;
         dustGained += dustAmount;

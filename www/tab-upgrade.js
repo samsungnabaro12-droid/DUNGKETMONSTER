@@ -938,11 +938,14 @@
     var coinCost = Math.max(0, num(cost.coins, 0));
     var dupeNeeded = Math.max(0, num(cost.dupeNeeded, 0));
     var cur = currentCurrency();
-    var dustOk = cur.dust >= dustCost;
+    var ownedCount = Math.max(0, num(cost.owned, 0));
+    var dupeOwned = Math.max(0, cost.dupeOwned != null ? num(cost.dupeOwned, 0) : Math.max(0, ownedCount - 1));
+    if (dupeNeeded <= 0) dupeNeeded = 1;
+    var dupeOk = dupeOwned >= dupeNeeded;
     var coinOk = cur.coins >= coinCost;
     var maxReason = /max/i.test(String(cost.reason || ''));
     var isMax = level >= maxLevel || maxReason || cost.isMax === true;
-    var affordable = dustOk && coinOk;
+    var affordable = dupeOk && coinOk;
     var canAct = false;
     if (!isMax) {
       canAct = (cost.canUpgrade != null ? !!cost.canUpgrade : affordable) && affordable;
@@ -951,8 +954,8 @@
     if (!isMax && !canAct) {
       reasonText = reasonToKorean(cost.reason);
       if (!reasonText) {
-        if (!dustOk) reasonText = '강화 가루가 부족해요.';
-        else if (!coinOk) reasonText = '코인이 부족해요.';
+        if (!dupeOk) reasonText = '같은 중복 카드가 1장 더 필요해요.';
+        else if (!coinOk) reasonText = '코인이 부족해요. (100코인 필요)';
         else reasonText = '지금은 강화할 수 없어요.';
       }
     }
@@ -960,10 +963,13 @@
       level: level,
       maxLevel: maxLevel,
       nextLevel: level + 1,
-      dustCost: dustCost,
+      dustCost: 0,
       coinCost: coinCost,
       dupeNeeded: dupeNeeded,
-      dustOk: dustOk,
+      dupeOwned: dupeOwned,
+      owned: ownedCount,
+      dupeOk: dupeOk,
+      dustOk: dupeOk,
       coinOk: coinOk,
       isMax: isMax,
       canAct: canAct,
@@ -1140,13 +1146,13 @@
     }
 
     var costRows =
-      '<div class="upg-cost is-dust' + (info.dustOk ? '' : ' is-poor') + '">' +
+      '<div class="upg-cost is-dust' + (info.dupeOk ? '' : ' is-poor') + '">' +
         '<span class="upg-cost-ico" aria-hidden="true">' + ICON.dust + '</span>' +
         '<span class="upg-cost-main">' +
-          '<span class="upg-cost-label">강화 가루</span>' +
-          '<span class="upg-cost-nums"><b>' + fmt(info.dustCost) + '</b><small>보유 ' + fmt(info.dust) + '</small></span>' +
+          '<span class="upg-cost-label">중복 카드</span>' +
+          '<span class="upg-cost-nums"><b>' + fmt(info.dupeNeeded) + '장</b><small>보유 ' + fmt(info.owned) + '장 · 합성 가능 ' + fmt(info.dupeOwned) + '장</small></span>' +
         '</span>' +
-        (info.dustOk ? '' : '<em class="upg-cost-bad">부족</em>') +
+        (info.dupeOk ? '' : '<em class="upg-cost-bad">부족</em>') +
       '</div>' +
       '<div class="upg-cost is-coin' + (info.coinOk ? '' : ' is-poor') + '">' +
         '<span class="upg-cost-ico" aria-hidden="true">' + ICON.coin + '</span>' +
@@ -1158,13 +1164,13 @@
       '</div>';
 
     var submitCls = isMax ? ' is-max' : (info.canAct ? '' : ' is-locked');
-    var submitMain = isMax ? 'MAX 강화 완료' : '강화하기';
+    var submitMain = isMax ? 'MAX 강화 완료' : '합성 강화하기';
     var submitSub = isMax
       ? '최대 레벨에 도달했어요!'
-      : (info.canAct ? ('Lv.' + level + ' → Lv.' + (level + 1)) : esc(info.reasonText || '지금은 강화할 수 없어요'));
+      : (info.canAct ? ('Lv.' + level + ' → Lv.' + (level + 1) + ' · 중복 1장 합성') : esc(info.reasonText || '지금은 강화할 수 없어요'));
 
-    var dupeHint = info.dupeNeeded > 0 && !isMax
-      ? '<p class="upg-foot">참고: 이 비용은 <b>' + esc(card.name || '이 카드') + '</b> 중복 카드 약 <b>' + fmt(info.dupeNeeded) + '장</b>을 가루로 바꿨을 때와 같은 양이에요.</p>'
+    var dupeHint = !isMax
+      ? '<p class="upg-foot">같은 카드 <b>2장</b>(원본 1 + 중복 1) + <b>100코인</b>을 합성해 <b>Lv.' + (level + 1) + ' 1장</b>으로 만들어요. (덱 편성은 최대 2장)</p>'
       : '';
 
     var footText = isMax
@@ -1347,11 +1353,12 @@
       pendingFx = { newLevel: nl };
       play('upgrade');
       var maxL = Math.max(1, num(cfg().MAX_LEVEL, 5));
+      var deckNote = res.trimmedFromDeck ? ' (덱 초과분 1장 자동 정리)' : '';
       if (nl >= maxL) {
-        uiToast((card.name || '카드') + ' MAX 레벨 달성!');
+        uiToast((card.name || '카드') + ' MAX 레벨 달성!' + deckNote);
         later(function () { play('rare'); }, 380);
       } else {
-        uiToast((card.name || '카드') + ' Lv.' + nl + ' 강화 성공!');
+        uiToast((card.name || '카드') + ' 중복 합성 → Lv.' + nl + ' 강화 성공!' + deckNote);
       }
       if (isActiveRoot()) draw();
       try {
