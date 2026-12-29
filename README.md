@@ -31,11 +31,11 @@
 
 1. Checkout (`actions/checkout@v4`)
 2. Node.js 20 (`actions/setup-node@v4`)
-3. Java 17 Temurin (`actions/setup-java@v4`)
+3. Java: `ci/build-apk.yml`은 Java 21 Temurin(`actions/setup-java@v4`)을 씁니다. Capacitor 7.6 Android 라이브러리(`@capacitor/android/capacitor/build.gradle`)가 `JavaVersion.VERSION_21`로 컴파일되어 Java 17로는 `invalid source release: 21` 오류가 나기 때문입니다. **현재 저장소의 `.github/workflows/build-apk.yml`이 Java 17로 되어 있어도**, `scripts/apply-branding.sh`가 러너 내장 JDK 21(`JAVA_HOME_21_X64`)을 `android/gradle.properties`의 `org.gradle.java.home`으로 지정해 빌드됩니다.
 4. Android SDK는 ubuntu-latest 러너 내장본 사용 (`ANDROID_HOME=/usr/local/lib/android/sdk`, android-35 platform / build-tools 35.0.0·34.0.0 / platform-tools 내장 — 별도 설치 스텝 없음). `android-actions/setup-android@v3`는 `sdkmanager tools` 호출이 최신 SDK 저장소에서 `tools` 패키지 부재로 실패하여 사용하지 않습니다.
 5. `npm install` (package.json/lock의 Capacitor **7.6.x** 설치 — 8/9는 Node 22/24가 필요해서 고정)
 6. `npx cap add android` (없을 때만) → `npx cap sync android`
-7. `bash scripts/apply-branding.sh` — 런처 아이콘/스플래시 적용
+7. `bash scripts/apply-branding.sh` — 런처 아이콘/스플래시 적용 + Gradle JDK 21 지정
 8. `cd android && ./gradlew assembleDebug`
 9. `android/app/build/outputs/apk/debug/app-debug.apk` → **`dungket-debug-apk`** 아티팩트로 업로드
 
