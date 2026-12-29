@@ -203,14 +203,14 @@
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
     var css = [
-      '.dka-lobby-chip{display:flex;align-items:center;gap:9px;width:100%;margin-top:8px;padding:7px 11px;border-radius:14px;border:1.5px solid rgba(255,233,168,.55);background:linear-gradient(135deg,rgba(19,29,52,.92),rgba(10,16,32,.92));color:#f8fafc;cursor:pointer;text-align:left;box-shadow:0 4px 14px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.14);}',
-      '.dka-lobby-chip:active{transform:scale(.985);}',
-      '.dka-lobby-chip-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}',
-      '.dka-lobby-chip-row{display:flex;align-items:center;gap:6px;min-width:0;}',
-      '.dka-lobby-chip-name{font-family:"Do Hyeon","Pretendard",sans-serif;font-size:15px;color:#fff7d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-      '.dka-lobby-chip-title{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;border:1px solid;white-space:nowrap;}',
-      '.dka-lobby-chip-sub{font-size:11px;color:#b6c6e3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-      '.dka-lobby-chip-cta{flex:none;padding:5px 10px;border-radius:999px;background:linear-gradient(180deg,#ffe285,#d49a22);color:#1b1304;font-family:"Do Hyeon","Pretendard",sans-serif;font-size:12px;border:1px solid #fff3c4;}',
+      '.dka-lobby-chip{display:inline-flex;align-items:center;gap:8px;width:fit-content;max-width:74%;align-self:flex-start;margin-top:8px;padding:5px 11px 5px 6px;border-radius:999px;border:1.5px solid rgba(255,233,168,.55);background:linear-gradient(135deg,rgba(19,29,52,.92),rgba(10,16,32,.92));color:#f8fafc;cursor:pointer;text-align:left;box-shadow:0 4px 12px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.14);}',
+      '.dka-lobby-chip:active{transform:scale(.98);}',
+      '.dka-lobby-chip-body{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px;}',
+      '.dka-lobby-chip-row{display:flex;align-items:center;gap:5px;min-width:0;}',
+      '.dka-lobby-chip-name{font-family:"Do Hyeon","Pretendard",sans-serif;font-size:13.5px;color:#fff7d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.dka-lobby-chip-title{display:inline-flex;align-items:center;padding:1.5px 6px;border-radius:999px;font-size:9.5px;font-weight:700;border:1px solid;white-space:nowrap;}',
+      '.dka-lobby-chip-sub{font-size:10px;color:#b6c6e3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.dka-lobby-chip-cta{flex:none;padding:4px 9px;border-radius:999px;background:linear-gradient(180deg,#ffe285,#d49a22);color:#1b1304;font-family:"Do Hyeon","Pretendard",sans-serif;font-size:11px;border:1px solid #fff3c4;}',
       '.dka-avatar-img{border-radius:50%;object-fit:cover;border:2px solid #ffe285;display:block;flex:none;}',
       '.dka-avatar-badge{border-radius:50%;border:2px solid #ffe285;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-family:"Noto Serif KR",serif;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,.35);flex:none;text-shadow:0 1px 3px rgba(0,0,0,.45);}',
       '.dka-topbar-btn{display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 11px;border-radius:999px;border:1.5px solid rgba(255,226,133,.5);background:linear-gradient(180deg,#1e2c4a,#10192d);color:#ffeab0;font-family:"Do Hyeon","Pretendard",sans-serif;font-size:12.5px;cursor:pointer;white-space:nowrap;}',
@@ -544,20 +544,18 @@
       var td = getTitleDef(profile.equippedTitle);
       var rb = RARITY_BADGE[td.rarity] || RARITY_BADGE.C;
       existing.innerHTML =
-        avatarMarkup(profile, 38) +
+        avatarMarkup(profile, 32) +
         '<div class="dka-lobby-chip-body">' +
           '<div class="dka-lobby-chip-row">' +
             '<span class="dka-lobby-chip-name">' + esc(profile.name) + '</span>' +
             '<span class="dka-lobby-chip-title" style="color:' + rb.color + ';background:' + rb.bg + ';border-color:' + rb.border + '">' + esc(td.name) + '</span>' +
           '</div>' +
-          '<div class="dka-lobby-chip-sub">탭해서 프로필 · 칭호 변경</div>' +
         '</div>';
     } else {
       existing.innerHTML =
-        '<span class="dka-avatar-badge" style="width:36px;height:36px;background:linear-gradient(135deg,#334155,#0f172a);border-color:rgba(255,226,133,.55);font-size:15px">?</span>' +
+        '<span class="dka-avatar-badge" style="width:30px;height:30px;background:linear-gradient(135deg,#334155,#0f172a);border-color:rgba(255,226,133,.55);font-size:13px">?</span>' +
         '<div class="dka-lobby-chip-body">' +
           '<div class="dka-lobby-chip-row"><span class="dka-lobby-chip-name">계정 로그인</span></div>' +
-          '<div class="dka-lobby-chip-sub">구글 로그인 · 프로필 · 칭호 만들기</div>' +
         '</div>' +
         '<span class="dka-lobby-chip-cta">로그인</span>';
     }
