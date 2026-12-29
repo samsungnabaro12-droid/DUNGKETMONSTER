@@ -2177,7 +2177,13 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
 
 /* 2) Real crimped metallic foil booster pack look */
 .gacha-pack-body {
-  position: relative !important;
+  position: absolute !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
   border-radius: 6px !important;
   overflow: hidden !important;
   box-shadow:
