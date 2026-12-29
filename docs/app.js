@@ -19,6 +19,8 @@
   var activeTab = 'gacha';
   var missionsOpen = false;
   var missionsReturnFocus = null;
+  var updatesOpen = false;
+  var updatesReturnFocus = null;
   var cardModalOpen = false;
   var cardReturnFocus = null;
   var currentZoomCardId = null;
@@ -835,10 +837,12 @@
     if (e.key === 'Escape') {
       if (cardModalOpen) { e.preventDefault(); closeCardModal(); return; }
       if (missionsOpen) { e.preventDefault(); closeMissionsModal(); return; }
+      if (updatesOpen) { e.preventDefault(); closeUpdatesModal(); return; }
     }
     if (e.key === 'Tab') {
       if (cardModalOpen) trapFocus(e, document.getElementById('card-modal'));
       else if (missionsOpen) trapFocus(e, document.getElementById('missions-modal'));
+      else if (updatesOpen) trapFocus(e, document.getElementById('updates-modal'));
     }
   }
 
@@ -869,6 +873,13 @@
     }
 
     // 헤더 버튼
+    var updatesBtn = document.getElementById('btn-updates');
+    if (updatesBtn) {
+      updatesBtn.addEventListener('click', function () {
+        safePlay('tap');
+        openUpdatesModal();
+      });
+    }
     var missionsBtn = document.getElementById('btn-missions');
     if (missionsBtn) {
       missionsBtn.addEventListener('click', function () {
@@ -890,6 +901,17 @@
         safePlay('tap');
         var t = retry.getAttribute('data-retry-tab');
         if (TABS.indexOf(t) >= 0) renderActiveTab(main, t);
+      });
+    }
+
+    // 업데이트 정보 모달
+    var updatesModal = document.getElementById('updates-modal');
+    if (updatesModal) {
+      updatesModal.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('[data-updates-close]')) {
+          safePlay('tap');
+          closeUpdatesModal();
+        }
       });
     }
 
@@ -964,6 +986,140 @@
     document.documentElement.classList.add('app-ready');
   }
 
+  /* ── 업데이트 정보(패치 노트) ────────────────── */
+
+  var PATCH_NOTES = [
+    {
+      version: 'v1.1',
+      date: '2026.12.30',
+      badge: '주요 업데이트',
+      featured: true,
+      title: '카드팩 디자인 리뉴얼 & 타이틀 고급화',
+      summary: '타이틀 버튼 서체, 확장팩 공식 이름 각인, 실물 크림프 포일 카드팩 디자인을 전면 리뉴얼했어요.',
+      items: [
+        {
+          heading: '1. 게임 시작 버튼 & 폰트 고급화',
+          desc: '고급 세리프 서체(Cinzel · Noto Serif KR)를 적용해 양각 골드 디자인으로 다듬었어요.'
+        },
+        {
+          heading: '2. 확장팩 4종 공식 이름 명명 & 명판 각인',
+          desc: '환상의 조화(올스타), 물과 불의 만남(불·물), 숲과 번개의 공명(풀·번개), 어둠과 환상의 교차(어둠·초능력) 이름을 팩 정면 하단 명판에 영문 부제와 함께 새겼어요.'
+        },
+        {
+          heading: '3. 실물 카드팩(크림프 포일) 디자인 리뉴얼',
+          desc: '상·하단 은박 크림프 씰, 좌우 열압착 시임, 절취선 노치, 사선 포일 광택, 1 PACK · 5 CARDS 표기를 적용했어요.'
+        },
+        {
+          heading: '4. v1.1.1 안정화 패치',
+          desc: '카드팩 하단이 잘리던 레이아웃 오류를 수정하고 모바일 캐시 즉시 반영을 적용했어요.'
+        }
+      ],
+      packs: [
+        { name: '환상의 조화', sub: 'ALL-STAR' },
+        { name: '물과 불의 만남', sub: 'FIRE & WATER' },
+        { name: '숲과 번개의 공명', sub: 'GRASS & LIGHTNING' },
+        { name: '어둠과 환상의 교차', sub: 'DARK & PSYCHIC' }
+      ]
+    },
+    {
+      version: 'v1.2 ~ v1.2.3',
+      date: '2026.12.30',
+      badge: '확장 & 수정',
+      featured: false,
+      title: '전 속성 100종 확장 & 실사용 QA 수정',
+      summary: '격투·강철·드래곤·페어리·무색 100종과 신규 2팩을 추가하고, 직접 실행해 찾은 UI 버그를 고쳤어요.',
+      items: [
+        {
+          heading: '신규 둥켓몬 100종 추가 (총 219종 · 11속성)',
+          desc: '격투·강철·드래곤·페어리·무색 5개 타입 각 20종을 추가했어요.'
+        },
+        {
+          heading: '신규 테마 팩 2종 추가 (총 6팩)',
+          desc: '강철과 투지의 격돌, 용과 요정의 서약 팩을 추가하고 6팩 탭을 두 줄 중앙으로 정렬했어요.'
+        },
+        {
+          heading: '테마 팩 출현 규칙 개선',
+          desc: '확률 강화가 아닌 해당 속성 몬스터 + 서포터·아이템만 100% 나오도록 변경했어요.'
+        },
+        {
+          heading: 'QA 버그 수정 (v1.2.3)',
+          desc: '덱 에너지/속성 SVG 아이콘·비우기 텍스트, 배틀 로비 아바타·보상 라벨, 강화 코인 천 단위 콤마를 수정했어요.'
+        }
+      ]
+    },
+    {
+      version: 'v1.0',
+      date: '2026.12.30',
+      badge: '최초 공개',
+      featured: false,
+      title: '둥켓몬 카드게임 웹 버전 출시',
+      summary: 'GitHub Pages 웹 버전으로 최초 공개했어요.',
+      items: [
+        {
+          heading: '핵심 콘텐츠 탑재',
+          desc: '119종 카드, 10연속 뽑기, AI 배틀, 강화, 덱 편집, 도감 시스템을 웹으로 공개했어요.'
+        }
+      ]
+    }
+  ];
+
+  function renderUpdatesBody() {
+    var body = document.getElementById('updates-body');
+    if (!body) return;
+    var html = '';
+    for (var i = 0; i < PATCH_NOTES.length; i++) {
+      var p = PATCH_NOTES[i];
+      html += '<section class="updates-card' + (p.featured ? ' is-featured' : '') + '">';
+      html += '<div class="updates-card-head">';
+      html += '<span class="updates-ver">' + escapeHtml(p.version) + '</span>';
+      html += '<span class="updates-badge">' + escapeHtml(p.badge) + '</span>';
+      html += '<span class="updates-date">' + escapeHtml(p.date) + '</span>';
+      html += '</div>';
+      html += '<h3 class="updates-card-title">' + escapeHtml(p.title) + '</h3>';
+      html += '<p class="updates-card-summary">' + escapeHtml(p.summary) + '</p>';
+      if (p.packs && p.packs.length) {
+        html += '<div class="updates-pack-grid">';
+        for (var k = 0; k < p.packs.length; k++) {
+          html += '<div class="updates-pack-chip"><strong>' + escapeHtml(p.packs[k].name) + '</strong><span>' + escapeHtml(p.packs[k].sub) + '</span></div>';
+        }
+        html += '</div>';
+      }
+      html += '<ul class="updates-list">';
+      for (var j = 0; j < p.items.length; j++) {
+        var it = p.items[j];
+        html += '<li class="updates-item"><strong>' + escapeHtml(it.heading) + '</strong><p>' + escapeHtml(it.desc) + '</p></li>';
+      }
+      html += '</ul>';
+      html += '</section>';
+    }
+    body.innerHTML = html;
+  }
+
+  function openUpdatesModal() {
+    var modal = document.getElementById('updates-modal');
+    if (!modal || updatesOpen) return;
+    if (missionsOpen) closeMissionsModal();
+    if (cardModalOpen) closeCardModal();
+    updatesReturnFocus = document.activeElement;
+    updatesOpen = true;
+    modal.hidden = false;
+    modal.classList.add('is-open');
+    renderUpdatesBody();
+    lockScroll();
+    focusEl(modal.querySelector('.modal-close'));
+  }
+
+  function closeUpdatesModal() {
+    var modal = document.getElementById('updates-modal');
+    if (!modal || !updatesOpen) return;
+    updatesOpen = false;
+    modal.classList.remove('is-open');
+    modal.hidden = true;
+    unlockScroll();
+    focusEl(updatesReturnFocus);
+    updatesReturnFocus = null;
+  }
+
   /* ── 공개 API ────────────────────────────────── */
 
   window.GameUI = {
@@ -972,7 +1128,8 @@
     closeCardModal: closeCardModal,
     switchTab: switchTab,
     refreshHeader: refreshHeader,
-    openMissionsModal: openMissionsModal
+    openMissionsModal: openMissionsModal,
+    openUpdatesModal: openUpdatesModal
   };
 
   if (document.readyState === 'loading') {

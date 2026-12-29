@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Serif+KR:wght@600;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1.2.1">
+  <link rel="stylesheet" href="styles.css?v=1.2.4">
 </head>
 <body>
   <!-- ── 게임 시작 타이틀 화면 ── -->
@@ -71,6 +71,11 @@
         </div>
 
         <div class="topbar-actions">
+          <button type="button" class="top-btn top-btn-icon top-btn-updates" id="btn-updates" aria-label="업데이트 정보" aria-haspopup="dialog" title="업데이트 정보">
+            <span class="top-btn-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            </span>
+          </button>
           <button type="button" class="top-btn" id="btn-missions" aria-label="일일 미션" aria-haspopup="dialog">
             <span class="top-btn-ico" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.8" width="14" height="15.6" rx="2.2"/><path d="M9 4.8V4a1.3 1.3 0 0 1 1.3-1.3h3.4A1.3 1.3 0 0 1 15 4v.8"/><path d="M8.8 10.6h6.4M8.8 14.2h4.6"/></svg>
@@ -159,6 +164,21 @@
     </div>
   </div>
 
+  <!-- ── 업데이트 정보 모달 ── -->
+  <div class="modal updates-modal" id="updates-modal" hidden role="dialog" aria-modal="true" aria-labelledby="updates-title">
+    <div class="modal-backdrop" data-updates-close></div>
+    <div class="modal-panel updates-panel" role="document">
+      <div class="modal-head">
+        <div class="modal-head-text">
+          <h2 class="modal-title" id="updates-title">업데이트 정보</h2>
+          <p class="modal-subtitle">둥켓몬 카드게임 버전별 패치 노트</p>
+        </div>
+        <button type="button" class="modal-close modal-close--inline" data-updates-close aria-label="업데이트 정보 닫기">✕</button>
+      </div>
+      <div class="modal-body updates-body" id="updates-body"></div>
+    </div>
+  </div>
+
   <!-- ── 토스트 ── -->
   <div class="toast-root" id="toast-root" aria-live="polite" aria-atomic="false"></div>
 
@@ -176,7 +196,7 @@
   <script src="tab-upgrade.js?v=1.2.3"></script>
   <script src="tab-battle.js?v=1.2.3"></script>
   <script src="tab-deck.js?v=1.2.3"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=1.2.4"></script>
   <script src="pvp.js"></script>
   <script src="features.js"></script>
 </body>

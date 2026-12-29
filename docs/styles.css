@@ -2344,3 +2344,131 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
   gap: 6px !important;
   overflow: visible !important;
 }
+
+/* v1.2.4 — 업데이트 정보(패치 노트) 버튼 및 모달 */
+.top-btn-updates {
+  border-color: rgba(212, 168, 75, 0.52) !important;
+  color: #fde68a !important;
+}
+.updates-panel {
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+}
+.updates-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 8px;
+}
+.updates-card {
+  background: linear-gradient(180deg, rgba(24, 30, 44, 0.96) 0%, rgba(15, 19, 30, 0.98) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 14px;
+  padding: 13px 14px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+}
+.updates-card.is-featured {
+  border: 1.5px solid rgba(212, 168, 75, 0.72);
+  background: linear-gradient(180deg, rgba(38, 32, 22, 0.95) 0%, rgba(18, 22, 34, 0.98) 100%);
+  box-shadow: 0 0 18px rgba(212, 168, 75, 0.16), 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+.updates-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+}
+.updates-ver {
+  font-family: 'Cinzel', 'Barlow Condensed', serif !important;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: #ffe08a;
+  background: rgba(212, 168, 75, 0.16);
+  border: 1px solid rgba(212, 168, 75, 0.45);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+.updates-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.14);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.updates-card.is-featured .updates-badge {
+  color: #1c1405;
+  background: linear-gradient(180deg, #ffe799 0%, #d4a84b 100%);
+}
+.updates-date {
+  margin-left: auto;
+  font-size: 11px;
+  color: rgba(203, 213, 225, 0.7);
+  font-variant-numeric: tabular-nums;
+}
+.updates-card-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+.updates-card-summary {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: rgba(226, 232, 240, 0.85);
+}
+.updates-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.updates-pack-chip {
+  background: rgba(10, 14, 24, 0.72);
+  border: 1px solid rgba(212, 168, 75, 0.35);
+  border-radius: 9px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.updates-pack-chip strong {
+  font-size: 12px;
+  color: #fde68a;
+}
+.updates-pack-chip span {
+  font-family: 'Cinzel', serif !important;
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  color: rgba(203, 213, 225, 0.7);
+}
+.updates-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.updates-item {
+  background: rgba(12, 16, 26, 0.56);
+  border-left: 2.5px solid rgba(212, 168, 75, 0.55);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.updates-item strong {
+  display: block;
+  font-size: 12.5px;
+  color: #f1f5f9;
+  margin-bottom: 2px;
+}
+.updates-item p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: rgba(203, 213, 225, 0.86);
+}
