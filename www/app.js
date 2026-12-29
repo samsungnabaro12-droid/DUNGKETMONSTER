@@ -787,6 +787,14 @@
     return false;
   }
 
+  function bgmForTab(tabName) {
+    if (tabName === 'battle') return 'battle';
+    if (tabName === 'gacha') return 'gacha';
+    if (tabName === 'deck' || tabName === 'upgrade') return 'deck';
+    if (tabName === 'dex') return 'dex';
+    return 'lobby';
+  }
+
   function switchTab(tabName, opts) {
     opts = opts || {};
     var name = TABS.indexOf(tabName) >= 0 ? tabName : 'gacha';
@@ -796,7 +804,7 @@
       if (window.GameAudio && typeof window.GameAudio.playBgm === 'function') {
         var lobEl = document.getElementById('ep-lobby');
         if (!lobEl || lobEl.hidden || lobEl.classList.contains('is-hide')) {
-          window.GameAudio.playBgm(name === 'battle' ? 'battle' : 'lobby');
+          window.GameAudio.playBgm(bgmForTab(name));
         }
       }
     } catch (e) {}
@@ -956,7 +964,7 @@
           if (TABS.indexOf(targetTab) >= 0) switchTab(targetTab);
           try {
             if (window.GameAudio && typeof window.GameAudio.playBgm === 'function') {
-              window.GameAudio.playBgm(targetTab === 'battle' ? 'battle' : 'lobby');
+              window.GameAudio.playBgm(bgmForTab(targetTab));
             }
           } catch (err) {}
           return;
@@ -1094,8 +1102,8 @@
           desc: '로비 메달리온 아래 말풍선이 10초마다 바뀌며 덱·배틀·뽑기 팁과 훈수를 들려줘요. 탭하면 다음 훈수를 바로 볼 수 있어요.'
         },
         {
-          heading: '5. 오리지널 브금 2종 & 효과음 전면 업그레이드',
-          desc: '직접 만든 로비·메뉴 브금과 배틀 전용 브금(자동 전환·덕킹)을 추가하고, 게임 시작·말풍선·강타격·화면 전환·오류 등 효과음을 대폭 강화했어요.'
+          heading: '5. 상황별 오리지널 브금 5종 & 효과음 전면 업그레이드',
+          desc: '로비·카드 뽑기(가챠)·배틀·덱/강화·도감마다 다른 오리지널 브금이 자동으로 페이드 전환되고, 게임 시작·말풍선·강타격·화면 전환 등 효과음을 대폭 강화했어요.'
         }
       ]
     },

@@ -29,8 +29,11 @@
   /* ── BGM 컨트롤러 (오리지널 MP3 루프 + 페이드 + 덕킹) ── */
 
   var BGM_TRACKS = {
-    lobby: 'assets/bgm-lobby.mp3?v=1.2.10',
-    battle: 'assets/bgm-battle.mp3?v=1.2.10'
+    lobby: 'assets/bgm-lobby.mp3?v=1.2.11',
+    gacha: 'assets/bgm-gacha.mp3?v=1.2.11',
+    battle: 'assets/bgm-battle.mp3?v=1.2.11',
+    deck: 'assets/bgm-deck.mp3?v=1.2.11',
+    dex: 'assets/bgm-dex.mp3?v=1.2.11'
   };
   var BGM_BASE_VOL = 0.34;
   var bgmEls = {};
