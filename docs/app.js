@@ -129,6 +129,12 @@
       setRes('res-coin', cur.coins);
       setRes('res-ticket', cur.tickets);
       setRes('res-dust', cur.dust);
+      var lc = document.getElementById('lobby-res-coin');
+      var lt = document.getElementById('lobby-res-ticket');
+      var ld = document.getElementById('lobby-res-dust');
+      if (lc) lc.textContent = fmtNum(cur.coins == null ? 0 : cur.coins);
+      if (lt) lt.textContent = fmtNum(cur.tickets == null ? 0 : cur.tickets);
+      if (ld) ld.textContent = fmtNum(cur.dust == null ? 0 : cur.dust);
     }
     updateMissionDot();
     if (missionsOpen) renderMissionsBody();
@@ -873,6 +879,13 @@
     }
 
     // 헤더 버튼
+    var lobbyBtn = document.getElementById('btn-lobby');
+    if (lobbyBtn) {
+      lobbyBtn.addEventListener('click', function () {
+        safePlay('tap');
+        openLobby();
+      });
+    }
     var updatesBtn = document.getElementById('btn-updates');
     if (updatesBtn) {
       updatesBtn.addEventListener('click', function () {
@@ -901,6 +914,41 @@
         safePlay('tap');
         var t = retry.getAttribute('data-retry-tab');
         if (TABS.indexOf(t) >= 0) renderActiveTab(main, t);
+      });
+    }
+
+    // 로비 화면 버튼
+    var lobbyEl = document.getElementById('ep-lobby');
+    if (lobbyEl) {
+      lobbyEl.addEventListener('click', function (e) {
+        var goBtn = e.target.closest ? e.target.closest('[data-lobby-go]') : null;
+        if (goBtn) {
+          safePlay('tap');
+          var targetTab = goBtn.getAttribute('data-lobby-go');
+          closeLobby();
+          if (TABS.indexOf(targetTab) >= 0) switchTab(targetTab);
+          return;
+        }
+        if (e.target.closest && e.target.closest('#lobby-btn-updates')) {
+          safePlay('tap');
+          openUpdatesModal();
+          return;
+        }
+        if (e.target.closest && e.target.closest('#lobby-btn-missions')) {
+          safePlay('tap');
+          openMissionsModal();
+          return;
+        }
+        if (e.target.closest && e.target.closest('#lobby-btn-multi')) {
+          safePlay('tap');
+          closeLobby();
+          switchTab('battle');
+          window.setTimeout(function () {
+            var pvpBtn = document.getElementById('btn-pvp') || document.querySelector('[data-battle-mode="multi"], .pvp-open-btn');
+            if (pvpBtn && typeof pvpBtn.click === 'function') pvpBtn.click();
+            else if (window.PvP && typeof window.PvP.open === 'function') window.PvP.open();
+          }, 80);
+        }
       });
     }
 
@@ -990,10 +1038,32 @@
 
   var PATCH_NOTES = [
     {
-      version: 'v1.1',
+      version: 'v1.2',
       date: '2026.12.30',
       badge: '최신 업데이트',
       featured: true,
+      title: '네이비·골드 라운지 로비 오픈',
+      summary: '타이틀에서 게임을 시작하면 전용 네이비·골드 라운지 로비로 진입하고, 원하는 메뉴로 바로 이동할 수 있어요.',
+      items: [
+        {
+          heading: '1. 전용 로비 배경 & 버튼 배치(A안) 적용',
+          desc: '황금 메달리온이 빛나는 네이비·골드 라운지 배경에 큰 뽑기·배틀 2버튼과 강화·덱·도감·멀티 바로가기를 배치했어요.'
+        },
+        {
+          heading: '2. 로비 ↔ 게임 탭 빠른 이동',
+          desc: '게임 중에도 상단 집 아이콘(로비) 버튼으로 언제든 로비로 돌아올 수 있고, 코인·티켓·가루가 실시간으로 연동돼요.'
+        },
+        {
+          heading: '3. 로비 상단 업데이트·미션 바로 연결',
+          desc: '로비 화면에서도 업데이트 정보 창과 일일 미션을 바로 열 수 있어요.'
+        }
+      ]
+    },
+    {
+      version: 'v1.1',
+      date: '2026.12.30',
+      badge: '대규모 확장',
+      featured: false,
       title: '전 속성 대규모 확장 & 카드팩 전면 리뉴얼',
       summary: '1.0 출시 이후 추가된 신규 둥켓몬 100종, 확장팩 6종 리뉴얼, 타이틀 고급화, 출현 규칙·UI 버그 수정, 업데이트 정보 창을 모두 v1.1에 담았어요.',
       items: [
@@ -1104,6 +1174,23 @@
     updatesReturnFocus = null;
   }
 
+  function openLobby() {
+    var el = document.getElementById('ep-lobby');
+    if (!el) return;
+    refreshHeader();
+    el.hidden = false;
+    el.classList.remove('is-hide');
+  }
+
+  function closeLobby() {
+    var el = document.getElementById('ep-lobby');
+    if (!el) return;
+    el.classList.add('is-hide');
+    window.setTimeout(function () {
+      if (el.classList.contains('is-hide')) el.hidden = true;
+    }, 260);
+  }
+
   /* ── 공개 API ────────────────────────────────── */
 
   window.GameUI = {
@@ -1113,7 +1200,9 @@
     switchTab: switchTab,
     refreshHeader: refreshHeader,
     openMissionsModal: openMissionsModal,
-    openUpdatesModal: openUpdatesModal
+    openUpdatesModal: openUpdatesModal,
+    openLobby: openLobby,
+    closeLobby: closeLobby
   };
 
   if (document.readyState === 'loading') {
