@@ -765,6 +765,23 @@
         isEmoji: true
       });
     });
+    // v1.2: 서포터 / 아이템 전용 필터 슬롯 추가 (무색에서 분리)
+    defs.push({
+      id: 'supporter',
+      label: '서포터',
+      name: '서포터',
+      aria: '서포터 카드',
+      color: '#f59e0b',
+      isEmoji: false
+    });
+    defs.push({
+      id: 'item',
+      label: '아이템',
+      name: '아이템',
+      aria: '아이템 카드',
+      color: '#38bdf8',
+      isEmoji: false
+    });
     return defs;
   }
 
@@ -956,7 +973,14 @@
     for (var i = 0; i < cards.length; i++) {
       var card = cards[i];
       if (!card) continue;
-      if (filterEl !== 'all' && card.element !== filterEl) continue;
+      var cardKind = String(card.kind || 'monster');
+      if (filterEl === 'supporter') {
+        if (cardKind !== 'supporter') continue;
+      } else if (filterEl === 'item') {
+        if (cardKind !== 'item') continue;
+      } else if (filterEl !== 'all') {
+        if (cardKind !== 'monster' || card.element !== filterEl) continue;
+      }
       if (filterRar !== 'all' && String(card.rarity || '').toUpperCase() !== filterRar) continue;
       if (!matchesSearch(card)) continue;
       out.push(card);
