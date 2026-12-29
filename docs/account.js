@@ -19,12 +19,12 @@
   var STYLE_ID = 'dk-account-style';
 
   var AVATARS = [
-    { id: 'fire',  label: '불꽃', bg: 'linear-gradient(135deg,#f97316,#dc2626)', ring: '#fdba74', glyph: '火' },
-    { id: 'water', label: '파도', bg: 'linear-gradient(135deg,#38bdf8,#1d4ed8)', ring: '#93c5fd', glyph: '水' },
-    { id: 'grass', label: '숲길', bg: 'linear-gradient(135deg,#4ade80,#15803d)', ring: '#86efac', glyph: '木' },
-    { id: 'volt',  label: '번개', bg: 'linear-gradient(135deg,#fde047,#ca8a04)', ring: '#fef08a', glyph: '電' },
-    { id: 'dark',  label: '황혼', bg: 'linear-gradient(135deg,#a855f7,#4c1d95)', ring: '#d8b4fe', glyph: '闇' },
-    { id: 'gold',  label: '왕관', bg: 'linear-gradient(135deg,#ffe285,#b47b11)', ring: '#fff3c4', glyph: '王' }
+    { id: 'oman',   label: '오만둥',   src: 'assets/custom/doong_10_50000.jpg', ring: '#fde047' },
+    { id: 'flex',   label: '둥플렉스', src: 'assets/cards/doong_flex.jpg',       ring: '#facc15' },
+    { id: 'ignir',  label: '불꽃EX',   src: 'assets/cards/fire_ignir.jpg',       ring: '#fb923c' },
+    { id: 'levia',  label: '파도EX',   src: 'assets/cards/water_leviathra.jpg',  ring: '#38bdf8' },
+    { id: 'gaia',   label: '숲EX',     src: 'assets/cards/grass_gaiafang.jpg',   ring: '#4ade80' },
+    { id: 'coin',   label: '황금코인', src: 'assets/coin.jpg',                   ring: '#ffe285' }
   ];
 
   var TITLE_DEFS = [
@@ -161,7 +161,7 @@
     for (var i = 0; i < AVATARS.length; i++) {
       if (AVATARS[i].id === id) return AVATARS[i];
     }
-    return AVATARS[5];
+    return AVATARS[0];
   }
 
   function avatarMarkup(p, size) {
@@ -169,8 +169,8 @@
     if (p && p.picture) {
       return '<img class="dka-avatar-img" src="' + esc(p.picture) + '" alt="' + esc(p.name || '프로필') + '" style="width:' + size + 'px;height:' + size + 'px">';
     }
-    var av = getAvatarDef(p ? p.avatar : 'gold');
-    return '<span class="dka-avatar-badge" style="width:' + size + 'px;height:' + size + 'px;background:' + av.bg + ';border-color:' + av.ring + ';font-size:' + Math.round(size * 0.44) + 'px">' + esc(av.glyph) + '</span>';
+    var av = getAvatarDef(p ? p.avatar : 'oman');
+    return '<img class="dka-avatar-img" src="' + esc(av.src) + '" alt="' + esc(av.label) + '" style="width:' + size + 'px;height:' + size + 'px;border-color:' + av.ring + ';object-position:center 22%">';
   }
 
   function decodeJwtPayload(token) {
@@ -385,11 +385,11 @@
     injectStyles();
     var m = ensureModal();
     var card = document.getElementById('dka-card');
-    var selectedAv = (baseUser && baseUser.avatar) || (profile && isEdit ? profile.avatar : 'gold');
+    var selectedAv = (baseUser && baseUser.avatar) || (profile && isEdit ? profile.avatar : 'oman');
     var initName = isEdit && profile ? profile.name : ((baseUser && baseUser.name) || '');
     var avHtml = AVATARS.map(function (a) {
       return '<button type="button" class="dka-av-opt' + (a.id === selectedAv ? ' is-sel' : '') + '" data-dka-av="' + a.id + '">' +
-        '<span class="dka-avatar-badge" style="width:36px;height:36px;background:' + a.bg + ';border-color:' + a.ring + ';font-size:15px">' + esc(a.glyph) + '</span>' +
+        '<img class="dka-avatar-img" src="' + esc(a.src) + '" alt="' + esc(a.label) + '" style="width:42px;height:42px;border-color:' + a.ring + ';object-position:center 22%">' +
         '<span>' + esc(a.label) + '</span>' +
       '</button>';
     }).join('');
