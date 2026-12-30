@@ -1031,7 +1031,7 @@
           if (act === 'upgrade') { goUpgradeFromCard(); return; }
           if (act === 'close') { safePlay('tap'); closeCardModal(); return; }
         }
-        if (e.target.closest && e.target.closest('[data-card-close]')) {
+        if (e.target.closest && e.target.closest('[data-card-close], #card-modal-close')) {
           safePlay('tap');
           closeCardModal();
         }
