@@ -176,18 +176,19 @@
   }
 
   function thumbHTML(c) {
-    if (c.atlas && c.atlas.src) {
-      var cols = c.atlas.cols || 2;
-      var rows = c.atlas.rows || 2;
-      var col = c.atlas.col || 0;
-      var row = c.atlas.row || 0;
-      var px = cols > 1 ? (col / (cols - 1)) * 100 : 50;
-      var py = rows > 1 ? (row / (rows - 1)) * 100 : 50;
-      var bgSize = (cols * 102) + '% ' + (rows * 102) + '%';
-      return '<div class="dks-thumb"><div class="dks-atlas" style="background-image:url(\'' + esc(c.atlas.src) + '\');background-size:' + bgSize + ';background-position:' + px + '% ' + py + '%;"></div></div>';
+    if (window.CardArt && typeof window.CardArt.renderArtwork === 'function') {
+      return '<div class="dks-thumb">' + window.CardArt.renderArtwork(c) + '</div>';
     }
-    var src = c.image || 'assets/cards/placeholder.jpg';
-    return '<div class="dks-thumb"><img src="' + esc(src) + '" alt="' + esc(c.name) + '" loading="lazy" decoding="async"></div>';
+    if (c.image) {
+      return '<div class="dks-thumb"><img src="' + esc(c.image) + '" alt="' + esc(c.name) + '" loading="lazy" decoding="async"></div>';
+    }
+    if (Array.isArray(c.atlas) && c.atlas.length >= 3) {
+      var bx = c.atlas[1] ? '99%' : '1%';
+      var by = c.atlas[2] ? '99%' : '1%';
+      var href = 'assets/sheets/' + esc(c.atlas[0]);
+      return '<div class="dks-thumb"><div class="dks-atlas" style="background-image:url(\'' + href + '\');background-size:204% 204%;background-position:' + bx + ' ' + by + ';"></div></div>';
+    }
+    return '<div class="dks-thumb" style="display:flex;align-items:center;justify-content:center;font-size:10px;color:#94a3b8;">' + esc(c.rarity || 'CARD') + '</div>';
   }
 
   function filteredCards() {
