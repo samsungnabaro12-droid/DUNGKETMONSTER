@@ -1984,24 +1984,12 @@
   }
 
   function mountHeaderButton() {
-    if (document.getElementById('ep-pvp-btn')) return;
+    /* v1.5: 로비/상단 헤더의 '멀티' · '저장' 버튼 제거 */
     injectStyles();
-    var bar = document.querySelector('.topbar-actions') || document.querySelector('.topbar');
-    if (!bar) return;
-    var sbtn = document.createElement('button');
-    sbtn.id = 'ep-save-btn';
-    sbtn.type = 'button';
-    sbtn.className = 'ep-save-fab';
-    sbtn.innerHTML = ICONS.save + ' 저장';
-    sbtn.addEventListener('click', forceSaveNow);
-    var btn = document.createElement('button');
-    btn.id = 'ep-pvp-btn';
-    btn.type = 'button';
-    btn.className = 'pvp-fab';
-    btn.setAttribute('data-pvp-act', 'open');
-    btn.innerHTML = ICONS.swords + ' 멀티';
-    bar.insertBefore(btn, bar.firstChild);
-    bar.insertBefore(sbtn, bar.firstChild);
+    var oldSave = document.getElementById('ep-save-btn');
+    if (oldSave && oldSave.parentNode) oldSave.parentNode.removeChild(oldSave);
+    var oldPvp = document.getElementById('ep-pvp-btn');
+    if (oldPvp && oldPvp.parentNode) oldPvp.parentNode.removeChild(oldPvp);
   }
 
   window.GamePvP = { open: openLobby };
