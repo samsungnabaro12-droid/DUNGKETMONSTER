@@ -11,17 +11,19 @@
   var CLAIMED_KEY = 'ep_v14_challenges_claimed_v1';
 
   var CATEGORIES = [
-    { id: 'all', label: '전체' },
     { id: 'daily', label: '일일' },
-    { id: 'dex', label: '도감' },
-    { id: 'element', label: '속성' },
-    { id: 'upgrade', label: '강화' },
-    { id: 'gacha', label: '뽑기' },
-    { id: 'battle', label: '배틀' },
-    { id: 'deck', label: '덱' },
-    { id: 'economy', label: '재화' },
-    { id: 'special', label: '스페셜' }
+    { id: 'collect', label: '수집' },
+    { id: 'growth', label: '성장' },
+    { id: 'battle', label: '배틀' }
   ];
+
+  function groupOf(cat) {
+    if (cat === 'daily') return 'daily';
+    if (cat === 'dex' || cat === 'element' || cat === 'special') return 'collect';
+    if (cat === 'upgrade' || cat === 'gacha' || cat === 'economy') return 'growth';
+    if (cat === 'battle' || cat === 'deck') return 'battle';
+    return 'collect';
+  }
 
   var ELEMENT_INFO = [
     { id: 'fire', name: '불', icon: '🔥' },
@@ -462,7 +464,7 @@
 
   /* ── 상태 & UI 필터 ── */
   var uiState = {
-    category: 'all',
+    category: 'collect',
     status: 'all', // all | claimable | active | done
     query: '',
     limit: 50
@@ -615,8 +617,8 @@
       '.chv14-sum b{color:#f6c85f;}',
       '.chv14-claimall{border:1px solid rgba(255,228,142,.8);background:linear-gradient(180deg,#ffe07d,#d69a1f);color:#1d1404;font-weight:900;font-size:12px;padding:6px 12px;border-radius:999px;cursor:pointer;box-shadow:0 3px 10px rgba(214,154,31,.35);}',
       '.chv14-claimall:disabled{opacity:.42;cursor:not-allowed;box-shadow:none;}',
-      '.chv14-tabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;}',
-      '.chv14-tab{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#d7dff3;font-size:11px;font-weight:700;padding:5px 9px;border-radius:999px;cursor:pointer;}',
+      '.chv14-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;}',
+      '.chv14-tab{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#d7dff3;font-size:12px;font-weight:800;padding:8px 6px;border-radius:10px;cursor:pointer;text-align:center;}',
       '.chv14-tab.is-active{background:linear-gradient(135deg,#f6c85f,#d99a26);color:#1c1304;border-color:#ffe494;}',
       '.chv14-filters{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;}',
       '.chv14-chip{border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.22);color:#c3cde8;font-size:11px;font-weight:700;padding:4px 8px;border-radius:8px;cursor:pointer;}',
@@ -644,7 +646,7 @@
 
     var q = (uiState.query || '').trim().toLowerCase();
     var filtered = allRows.filter(function (r) {
-      if (uiState.category !== 'all' && r.category !== uiState.category) return false;
+      if (groupOf(r.category) !== uiState.category) return false;
       if (uiState.status === 'claimable' && !r.claimable) return false;
       if (uiState.status === 'active' && r.completed) return false;
       if (uiState.status === 'done' && !r.completed) return false;
@@ -668,7 +670,9 @@
     var shown = filtered.slice(0, uiState.limit);
 
     var catHTML = CATEGORIES.map(function (c) {
-      return '<button type="button" class="chv14-tab' + (uiState.category === c.id ? ' is-active' : '') + '" data-ch-cat="' + c.id + '">' + esc(c.label) + '</button>';
+      var cnt = 0;
+      for (var ci = 0; ci < allRows.length; ci++) if (groupOf(allRows[ci].category) === c.id) cnt++;
+      return '<button type="button" class="chv14-tab' + (uiState.category === c.id ? ' is-active' : '') + '" data-ch-cat="' + c.id + '">' + esc(c.label) + ' ' + cnt + '</button>';
     }).join('');
 
     var statusDefs = [
@@ -746,8 +750,8 @@
   }
 
   function catLabel(catId) {
-    for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].id === catId) return CATEGORIES[i].label;
-    return catId;
+    var m = { daily: '일일', dex: '도감', element: '속성', upgrade: '강화', gacha: '뽑기', battle: '배틀', deck: '덱', economy: '재화', special: '스페셜' };
+    return m[catId] || catId;
   }
 
   function toast(msg, kind) {
