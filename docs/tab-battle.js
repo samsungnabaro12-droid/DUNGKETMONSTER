@@ -521,14 +521,23 @@
     var info = readDeckInfo();
     if (info.ok) return info.cards;
     var el = info.energy || 'fire';
-    var picked = chooseDeckCards(ownedPool(), el, deckSize());
+    // 자동 덱 구성 시 얼굴 합성 일러스트(v1.2/v1.4) 몬스터 우선 선택
+    var owned = ownedPool();
+    var ownedFace = owned.filter(function (p) { return !isMonsterCard(p.card) || hasFaceArt(p.card); });
+    if (ownedFace.length) {
+      var pf = chooseDeckCards(ownedFace, el, deckSize());
+      if (pf.length === deckSize() && pf.some(isBasicCard)) return pf;
+    }
+    var picked = chooseDeckCards(owned, el, deckSize());
     if (picked.length === deckSize()) {
       var cards = picked;
       if (cards.length === deckSize() && cards.some(isBasicCard)) return cards;
     }
-    // last resort: loaner deck from full card pool
-    var pool = allCards().map(function (c) { return { card: c, limit: maxCopies() }; });
-    return chooseDeckCards(pool, el, deckSize());
+    // last resort: loaner deck from full card pool (face art preferred)
+    var full = allCards();
+    var fullFace = full.filter(function (c) { return !isMonsterCard(c) || hasFaceArt(c); }).map(function (c) { return { card: c, limit: maxCopies() }; });
+    var loaner = chooseDeckCards(fullFace.length ? fullFace : full.map(function (c) { return { card: c, limit: maxCopies() }; }), el, deckSize());
+    return loaner;
   }
 
   function hasFaceArt(card) {
@@ -836,6 +845,18 @@
     S.armedEnergy = false;
     S.pending = null;
     S.fx = null;
+
+    if (side === 'player' && !b.player.active) {
+      if (!b.player.bench.length) { endBattle(false, '내 필드 전멸...'); return; }
+      b.promotePhase = true;
+      b.promoteDone = function () { startTurn('player'); };
+      paint();
+      return;
+    }
+    if (side === 'ai' && !b.aiSide.active && !b.aiSide.bench.length) {
+      endBattle(true, '상대 필드 전멸!');
+      return;
+    }
 
     var sd = side === 'player' ? b.player : b.aiSide;
     // any leftover "next attack" buffs expire as the turn changes
@@ -1593,10 +1614,19 @@
         return;
       }
 
+      // 플레이어 액티브 기절 시: 벤치가 1마리라도 있으면 직접 다음 둥켓몬을 선택하게 함 (Pocket 룰)
+      if (victimSideKey === 'player') {
+        b.promotePhase = true;
+        b.promoteDone = done;
+        addLog(b, '액티브 기절! 벤치에서 다음 둥켓몬을 선택하세요.');
+        paint();
+        return;
+      }
+
       var pi = pickPromoteIndex(victimSide);
       var promoted = victimSide.bench.splice(pi, 1)[0];
       victimSide.active = promoted;
-      addLog(b, ' ' + (victimSideKey === 'ai' ? '상대 ' : '') + promoted.card.name + '이(가) 필드로 복귀!');
+      addLog(b, '상대 ' + promoted.card.name + '이(가) 필드로 복귀!');
       S.fx = { popups: [{ uid: promoted.uid, text: '투입!', kind: 'evolve' }], enter: promoted.uid };
       paint();
       later(380, function () { done(); });
@@ -2488,9 +2518,36 @@
     '</div>';
   }
 
+  function promotePickerHTML() {
+    var b = S.B;
+    if (!b || !b.promotePhase) return '';
+    var bench = b.player.bench || [];
+    var cardsHtml = '';
+    for (var i = 0; i < bench.length; i++) {
+      var inst = bench[i];
+      var card = inst.card;
+      var hp = hpLeft(inst);
+      var col = elColor(card.element);
+      cardsHtml += '<button type="button" class="btl-setup-card" data-act="pick-promote-active" data-uid="' + inst.uid + '" style="--sc-c:' + col + '">' +
+        '<span class="btl-setup-art">' + artHTML(card) + '</span>' +
+        '<span class="btl-setup-hp">HP ' + hp + '/' + inst.maxHp + '</span>' +
+        '<span class="btl-setup-name">' + esc(card.name) + '</span>' +
+        '<span class="btl-setup-el">' + elIconSvg(card.element, 12) + ' ' + esc(elInfo(card.element).name) + (card.isEx ? ' · EX' : '') + '</span>' +
+      '</button>';
+    }
+    return '<div class="btl-overlay btl-setup-overlay" role="dialog" aria-modal="true" aria-label="다음 둥켓몬 선택">' +
+      '<div class="btl-setup-panel">' +
+        '<div class="btl-setup-title">다음 둥켓몬 선택</div>' +
+        '<p class="btl-setup-sub">액티브가 기절했어요! 벤치에서 필드로 올릴 둥켓몬을 고르세요.</p>' +
+        '<div class="btl-setup-grid">' + cardsHtml + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
   function overlayHTML() {
     if (S.surrenderAsk) return surrenderHTML();
     if (S.B && S.B.setupPhase) return setupPickerHTML();
+    if (S.B && S.B.promotePhase) return promotePickerHTML();
     if (S.B && S.B.tossPhase) return tossHTML();
     if (S.trashSide) return trashHTML();
     return sheetHTML();
@@ -2805,6 +2862,27 @@
         audio('tap');
         paint();
         return;
+      case 'pick-promote-active': {
+        var bPro = S.B;
+        if (!bPro || !bPro.promotePhase) return;
+        var uidPro = num(t.getAttribute('data-uid'), 0);
+        var idxPro = -1;
+        for (var bi = 0; bi < bPro.player.bench.length; bi++) {
+          if (bPro.player.bench[bi].uid === uidPro) { idxPro = bi; break; }
+        }
+        if (idxPro < 0) return;
+        var nextMon = bPro.player.bench.splice(idxPro, 1)[0];
+        bPro.player.active = nextMon;
+        bPro.promotePhase = false;
+        var cbPro = bPro.promoteDone;
+        bPro.promoteDone = null;
+        audio('tap');
+        addLog(bPro, nextMon.card.name + '을(를) 필드로 내보냈다!');
+        S.fx = { popups: [{ uid: nextMon.uid, text: '투입!', kind: 'evolve' }], enter: nextMon.uid };
+        paint();
+        if (typeof cbPro === 'function') later(320, function () { cbPro(); });
+        return;
+      }
       case 'pick-setup-active': {
         var bPick = S.B;
         if (!bPick || !bPick.setupPhase) return;
