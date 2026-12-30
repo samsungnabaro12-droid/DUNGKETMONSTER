@@ -3761,14 +3761,14 @@ html:has(.btl-screen) .main[data-tab="battle"] { padding: 6px 10px 8px !importan
 html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
 
 .btl-screen.btl-pocket {
-  --active-h: 152px;
+  --active-h: 148px;
   --bench-h: 58px;
   --hand-h: 80px;
   position: relative;
   display: flex;
   flex-direction: column;
   padding: 5px 6px 6px;
-  gap: 4px;
+  gap: 3px;
   border-radius: 20px;
   border: 1.5px solid rgba(255, 226, 133, 0.5);
   background:
@@ -4116,14 +4116,14 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
 .btl-screen .btl-handwrap { min-width: 0; width: 100%; }
 .btl-screen .btl-hand {
   display: flex; align-items: flex-start; gap: 4px !important; overflow-x: auto; overflow-y: hidden;
-  padding: 10px 4px 12px !important; min-width: 0; width: 100%;
+  padding: 8px 4px 10px !important; min-width: 0; width: 100%;
   justify-content: safe center !important; -webkit-overflow-scrolling: touch; scrollbar-width: none;
 }
 .btl-screen .btl-hand::-webkit-scrollbar { display: none; }
 .btl-screen .btl-hand-empty { font-size: 11px; color: var(--btl-muted); padding: 16px 8px; text-align: center; width: 100%; }
 .btl-screen .btl-hcard {
   position: relative; flex: 0 0 auto;
-  height: var(--hand-h); width: calc(var(--hand-h) * 63 / 88);
+  height: var(--hand-h) !important; width: calc(var(--hand-h) * 63 / 88) !important;
   display: block; padding: 0 !important;
   border-radius: 10px !important;
   border: 1.5px solid rgba(255, 226, 133, 0.55) !important;
