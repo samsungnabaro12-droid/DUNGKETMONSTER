@@ -106,11 +106,18 @@
   }
 
   function mountGachaBanner() {
-    if (document.getElementById('dks-gacha-kadoong-bar')) return;
-    var host = document.querySelector('#panel-gacha, [data-panel="gacha"], .tab-panel:not([hidden])');
-    if (!host) return;
-    // 가챠 패널이 맞는지 확인 (팩 선택 영역 포함)
-    if (!host.querySelector('.pack-carousel, .gacha-packs, [role="tablist"]')) return;
+    var main = document.getElementById('main') || document.querySelector('[role="tabpanel"]');
+    if (!main) return;
+    var isGacha = !!(main.querySelector('[aria-label="팩 종류"], [aria-label="팩 종류 선택"], .gacha-stage, .pack-carousel'));
+    var existing = document.getElementById('dks-gacha-kadoong-bar');
+    if (!isGacha) {
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+      return;
+    }
+    if (existing) {
+      syncLobbyKadoong();
+      return;
+    }
     var bar = document.createElement('div');
     bar.id = 'dks-gacha-kadoong-bar';
     bar.className = 'dks-gacha-bar';
@@ -125,7 +132,7 @@
       '</div>',
       '<button type="button" class="dks-gacha-shop-btn" data-lobby-open-shop>상점</button>'
     ].join('\n');
-    host.insertBefore(bar, host.firstChild);
+    main.insertBefore(bar, main.firstChild);
   }
 
   function syncModalCurrency() {
@@ -487,12 +494,26 @@
     }
   }
 
+  function watchMainForGacha() {
+    var main = document.getElementById('main') || document.querySelector('[role="tabpanel"]');
+    if (!main || typeof MutationObserver !== 'function') return;
+    var timer = null;
+    var obs = new MutationObserver(function () {
+      if (timer) return;
+      timer = setTimeout(function () {
+        timer = null;
+        mountGachaBanner();
+      }, 60);
+    });
+    obs.observe(main, { childList: true });
+  }
+
   function init() {
     injectStyles();
     syncLobbyKadoong();
     mountGachaBanner();
+    watchMainForGacha();
     setTimeout(mountGachaBanner, 500);
-    setTimeout(mountGachaBanner, 1500);
     bindEvents();
   }
 
