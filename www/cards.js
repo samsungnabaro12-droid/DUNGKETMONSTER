@@ -2032,12 +2032,10 @@
     }
     var atlas = card.atlas || ATLAS_MAP[card.id];
     if (atlas) {
-      var vx = atlas[1] ? 522 : 10;
-      var vy = atlas[2] ? 389 : 10;
+      var bx = atlas[1] ? '99%' : '1%';
+      var by = atlas[2] ? '99%' : '1%';
       var href = 'assets/sheets/' + esc(atlas[0]);
-      return '<svg class="tcg-art-svg tcg-art-atlas" viewBox="' + vx + ' ' + vy + ' 492 369" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" preserveAspectRatio="xMidYMid slice" role="img" aria-label="' + esc(card.name || 'card art') + '">' +
-        '<image href="' + href + '" xlink:href="' + href + '" x="0" y="0" width="1024" height="768" preserveAspectRatio="none"/>' +
-        '</svg>';
+      return '<span class="tcg-art-atlas-div" role="img" aria-label="' + esc(card.name || 'card art') + '" style="display:block;width:100%;height:100%;background-image:url(\'' + href + '\');background-size:204% 204%;background-position:' + bx + ' ' + by + ';background-repeat:no-repeat;"></span>';
     }
     return '<svg class="tcg-art-svg" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice" role="img" aria-label="' + esc(card.name || 'card art') + '">' + body + '</svg>';
   }
