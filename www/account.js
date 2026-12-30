@@ -19,7 +19,7 @@
   var STYLE_ID = 'dk-account-style';
 
   var AVATARS = [
-    { id: 'oman',   label: '오만둥',   src: 'assets/custom/doong_10_50000.jpg', ring: '#fde047' },
+    { id: 'oman',   label: '오만둥',   src: 'assets/custom/doong_10_50000.jpg?v=1.6.10', ring: '#fde047' },
     { id: 'flex',   label: '둥플렉스', src: 'assets/cards/doong_flex.jpg',       ring: '#facc15' },
     { id: 'ignir',  label: '불꽃EX',   src: 'assets/cards/fire_ignir.jpg',       ring: '#fb923c' },
     { id: 'levia',  label: '파도EX',   src: 'assets/cards/water_leviathra.jpg',  ring: '#38bdf8' },

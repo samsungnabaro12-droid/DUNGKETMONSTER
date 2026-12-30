@@ -47,7 +47,7 @@
 
   var IMAGES = [
     // 풀 일러스트 히어로 7종
-    { src: 'assets/custom/doong_10_50000.jpg', tag: '오만둥 5만원권 스페셜' },
+    { src: 'assets/custom/doong_10_50000.jpg?v=1.6.10', tag: '오만둥 5만원권 스페셜' },
     { src: 'assets/cards/doong_flex.jpg', tag: '둥플렉스 VIP 에디션' },
     { src: 'assets/lobby-bg.jpg', tag: '라운지 공식 모델' },
     { src: 'assets/cards/fire_ignir.jpg', tag: '불꽃 EX 광고주' },

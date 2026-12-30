@@ -1028,70 +1028,70 @@
       id: 'custom_1', name: '일둥', kind: 'monster', element: 'colorless', rarity: 'C',
       stage: 'basic', evolvesFrom: null, isEx: false, hp: 60, retreat: 1, weakness: 'fire',
       attacks: [{ name: '굴러가기', cost: ['colorless'], damage: 10, effect: '동전을 굴려 상대를 넘어뜨린다' }],
-      effectText: null, effectId: null, image: 'assets/custom/doong_01_1.jpg?v=1.6.9', isFullCardArt: true,
+      effectText: null, effectId: null, image: 'assets/custom/doong_01_1.jpg?v=1.6.10', isFullCardArt: true,
       artSeed: 901, desc: '일원 동전에서 태어난 일둥. 굴러가서 상대를 넘어뜨린다.'
     },
     {
       id: 'custom_5', name: '오둥', kind: 'monster', element: 'colorless', rarity: 'C',
       stage: 'stage1', evolvesFrom: 'custom_1', isEx: false, hp: 70, retreat: 1, weakness: 'fire',
       attacks: [{ name: '굴러가서 뛰기', cost: ['colorless'], damage: 20, effect: '굴러가서 뛰어서 상대가 잘 피하지 못한다' }],
-      effectText: null, effectId: null, image: 'assets/custom/doong_02_5.jpg?v=1.6.9', isFullCardArt: true,
+      effectText: null, effectId: null, image: 'assets/custom/doong_02_5.jpg?v=1.6.10', isFullCardArt: true,
       artSeed: 902, desc: '일둥에서 진화한 오둥. 거북선 버프가 약간 묻어 있다.', stageDisplay: '1진화'
     },
     {
       id: 'custom_10', name: '십둥', kind: 'monster', element: 'colorless', rarity: 'R',
       stage: 'stage1', evolvesFrom: 'custom_5', isEx: false, hp: 80, retreat: 1, weakness: 'fire',
       attacks: [{ name: '굴러가서 뛰고 차기', cost: ['colorless'], damage: 30, effect: '굴러가서 뛰고 차서 상대가 당황한다' }],
-      effectText: null, effectId: null, image: 'assets/custom/doong_03_10.jpg?v=1.6.9', isFullCardArt: true,
+      effectText: null, effectId: null, image: 'assets/custom/doong_03_10.jpg?v=1.6.10', isFullCardArt: true,
       artSeed: 903, desc: '오둥에서 진화한 십둥. 황금빛 구리 광택이 눈부시다.', stageDisplay: '2진화'
     },
     {
       id: 'custom_50', name: '오십둥', kind: 'monster', element: 'colorless', rarity: 'R',
       stage: 'stage1', evolvesFrom: 'custom_10', isEx: false, hp: 90, retreat: 1, weakness: 'fire',
       attacks: [{ name: '벼이삭 후려치기', cost: ['colorless'], damage: 45, effect: '고소한 벼이삭으로 매콤하게 친다' }],
-      effectText: null, effectId: null, image: 'assets/custom/doong_04_50.jpg?v=1.6.9', isFullCardArt: true,
+      effectText: null, effectId: null, image: 'assets/custom/doong_04_50.jpg?v=1.6.10', isFullCardArt: true,
       artSeed: 904, desc: '십둥에서 진화한 오십둥. 자판기 앞에서 당당해진다.', stageDisplay: '3진화'
     },
     {
       id: 'custom_100', name: '백둥', kind: 'monster', element: 'colorless', rarity: 'R',
       stage: 'stage1', evolvesFrom: 'custom_50', isEx: false, hp: 100, retreat: 1, weakness: 'fire',
       attacks: [{ name: '동전 튕기기', cost: ['colorless'], damage: 60, effect: '묵직한 백원짜리로 정확히 맞힌다' }],
-      effectText: null, effectId: null, image: 'assets/custom/doong_05_100.jpg?v=1.6.9', isFullCardArt: true,
+      effectText: null, effectId: null, image: 'assets/custom/doong_05_100.jpg?v=1.6.10', isFullCardArt: true,
       artSeed: 905, desc: '오십둥에서 진화한 백둥. 비로소 듬직한 동전의 정점.', stageDisplay: '4진화'
     },
     {
       id: 'custom_500', name: '오백둥', kind: 'monster', element: 'colorless', rarity: 'SR',
       stage: 'stage1', evolvesFrom: 'custom_100', isEx: false, hp: 120, retreat: 1, weakness: 'fire',
       attacks: [{ name: '학 날개 포효', cost: ['colorless', 'colorless'], damage: 80, effect: '엄청난 고함으로 상대를 날려버린다' }],
-      effectText: null, effectId: null, image: 'assets/custom/doong_06_500.jpg?v=1.6.9', isFullCardArt: true,
+      effectText: null, effectId: null, image: 'assets/custom/doong_06_500.jpg?v=1.6.10', isFullCardArt: true,
       artSeed: 906, desc: '백둥에서 진화한 오백둥. 두루미의 기세로 하늘을 울린다.', stageDisplay: '5진화'
     },
     {
       id: 'custom_1000', name: '천둥', kind: 'monster', element: 'colorless', rarity: 'SR',
       stage: 'stage1', evolvesFrom: 'custom_500', isEx: false, hp: 140, retreat: 1, weakness: 'fire',
       attacks: [{ name: '파란 지폐 스매시', cost: ['colorless', 'colorless'], damage: 100, effect: '드디어 지폐가 되어 위엄을 뽐낸다' }],
-      effectText: null, effectId: null, image: 'assets/custom/doong_07_1000.jpg?v=1.6.9', isFullCardArt: true,
+      effectText: null, effectId: null, image: 'assets/custom/doong_07_1000.jpg?v=1.6.10', isFullCardArt: true,
       artSeed: 907, desc: '오백둥에서 진화한 천둥. 지갑 속 첫 지폐의 자존심.', stageDisplay: '6진화'
     },
     {
       id: 'custom_5000', name: '오천둥', kind: 'monster', element: 'colorless', rarity: 'SR',
       stage: 'stage1', evolvesFrom: 'custom_1000', isEx: false, hp: 160, retreat: 2, weakness: 'fire',
       attacks: [{ name: '오죽헌 광선', cost: ['colorless', 'colorless'], damage: 130, effect: '대나무 숲 기운을 담아 쏜다' }],
-      effectText: null, effectId: null, image: 'assets/custom/doong_08_5000.jpg?v=1.6.9', isFullCardArt: true,
+      effectText: null, effectId: null, image: 'assets/custom/doong_08_5000.jpg?v=1.6.10', isFullCardArt: true,
       artSeed: 908, desc: '천둥에서 진화한 오천둥. 편의점 한 끼가 든든해진다.', stageDisplay: '7진화'
     },
     {
       id: 'custom_10000', name: '만둥', kind: 'monster', element: 'colorless', rarity: 'SR',
       stage: 'stage1', evolvesFrom: 'custom_5000', isEx: false, hp: 190, retreat: 2, weakness: 'fire',
       attacks: [{ name: '만둥 대포효', cost: ['colorless', 'colorless', 'colorless'], damage: 160, effect: '초록빛 권능으로 전장을 뒤흔든다' }],
-      effectText: null, effectId: null, image: 'assets/custom/doong_09_10000.jpg?v=1.6.9', isFullCardArt: true,
+      effectText: null, effectId: null, image: 'assets/custom/doong_09_10000.jpg?v=1.6.10', isFullCardArt: true,
       artSeed: 909, desc: '오천둥에서 진화한 만둥. 소리가 화면 밖까지 들릴 것 같다.', stageDisplay: '8진화'
     },
     {
       id: 'custom_50000', name: '오만둥 EX', kind: 'monster', element: 'colorless', rarity: 'UR',
       stage: 'stage1', evolvesFrom: 'custom_10000', isEx: true, hp: 240, retreat: 2, weakness: 'fire',
       attacks: [{ name: '황금 오만원 폭풍', cost: ['colorless', 'colorless', 'colorless'], damage: 220, effect: '기절 시 상대가 2포인트를 얻는다.' }],
-      effectText: '기절 시 상대가 2포인트를 얻는다.', effectId: null, image: 'assets/custom/doong_10_50000.jpg?v=1.6.9', isFullCardArt: true,
+      effectText: '기절 시 상대가 2포인트를 얻는다.', effectId: null, image: 'assets/custom/doong_10_50000.jpg?v=1.6.10', isFullCardArt: true,
       artSeed: 910, desc: '만둥에서 최종 진화한 전설의 오만둥 EX. 명절 세뱃돈의 왕.', stageDisplay: '9진화 최종'
     },
     {
