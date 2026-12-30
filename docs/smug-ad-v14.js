@@ -8,6 +8,18 @@
 
   var INTERVAL_MS = 60000; // 1분마다
   var FIRST_DELAY_MS = 60000; // 게임 시작 1분 뒤 첫 기습 등장
+  var VOICE_DELAY_MS = 30000; // 광고 등장 30초 후 거만한 고2 남학생 목소리 훈수
+
+  var VOICES = [
+    { src: 'assets/voice/smug_01.mp3', text: '야, 아직도 그 덱으로 돌리냐? 내가 좀 봐 줘도 되겠는데.' },
+    { src: 'assets/voice/smug_02.mp3', text: '아니, 진심으로 지금 그 카드 내는 거야? 나였으면 바로 이겼을 텐데.' },
+    { src: 'assets/voice/smug_03.mp3', text: '오~ 나름 열심히 하긴 하네. 근데 내 수준 따라오려면 아직 한참 멀었다?' },
+    { src: 'assets/voice/smug_04.mp3', text: '팩 뜯기 전에 물이라도 한 잔 마시고 와. 어차피 나만큼 잘 뽑긴 힘들 테니까.' },
+    { src: 'assets/voice/smug_05.mp3', text: '야 잠깐, 그거 강화 왜 안 해? 답답해서 내가 직접 해 주고 싶네.' },
+    { src: 'assets/voice/smug_06.mp3', text: '에이~ 설마 방금 거 실수야? 고2인 내가 봐도 그건 좀 아쉽다.' },
+    { src: 'assets/voice/smug_07.mp3', text: '솔직히 말해 봐, 내 훈수 듣고 싶어서 계속 게임하는 거지? 인정해라.' },
+    { src: 'assets/voice/smug_08.mp3', text: '아까 광고 봤지? 괜찮아, 내 목소리 들으면 멘탈 좀 잡힐 거야. 자, 집중해!' }
+  ];
 
   var IMAGES = [
     // 풀 일러스트 히어로 7종
@@ -74,7 +86,11 @@
 
   var lastImgIdx = -1;
   var lastLineIdx = -1;
+  var lastVoiceIdx = -1;
   var overlayEl = null;
+  var voiceToastEl = null;
+  var voiceAudio = null;
+  var voiceTimerId = null;
   var timerId = null;
   var started = false;
   var shownCount = 0;
@@ -115,6 +131,17 @@
       '.smug-ad-cta{width:100%;padding:12px 14px;border:none;border-radius:12px;background:linear-gradient(180deg,#ffe488 0%,#d79b22 100%);color:#1b1203;font-size:14.5px;font-weight:900;cursor:pointer;box-shadow:0 4px 0 #8a5e08,0 10px 22px rgba(215,155,34,.32);transition:transform .1s;}',
       '.smug-ad-cta:active{transform:translateY(2px);box-shadow:0 2px 0 #8a5e08;}',
       '.smug-ad-foot{margin-top:9px;font-size:10.5px;color:#7f8aad;font-weight:700;letter-spacing:.02em;}',
+      '.smug-voice-toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9995;width:min(360px,calc(100% - 24px));display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:16px;border:1.5px solid #ffd866;background:linear-gradient(135deg,rgba(19,28,62,.96) 0%,rgba(11,16,36,.97) 100%);color:#fff7d6;box-shadow:0 16px 40px rgba(0,0,0,.62),0 0 24px rgba(255,216,102,.25);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);animation:smugVoiceIn .25s cubic-bezier(.18,1.25,.35,1);}',
+      '.smug-voice-icon{flex:none;width:36px;height:36px;border-radius:999px;background:linear-gradient(180deg,#ffe488,#d4981e);color:#1b1203;display:grid;place-items:center;font-size:17px;font-weight:900;box-shadow:0 0 0 0 rgba(255,216,102,.6);animation:smugVoicePulse 1.2s infinite;}',
+      '.smug-voice-copy{flex:1;min-width:0;}',
+      '.smug-voice-label{font-size:10.5px;font-weight:900;color:#ffd866;letter-spacing:.04em;margin-bottom:2px;}',
+      '.smug-voice-text{font-size:12.5px;font-weight:800;line-height:1.35;color:#fff8dc;word-break:keep-all;}',
+      '.smug-voice-actions{flex:none;display:flex;align-items:center;gap:4px;}',
+      '.smug-voice-btn{border:none;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:900;cursor:pointer;background:rgba(255,216,102,.22);color:#ffe694;}',
+      '.smug-voice-btn:hover{background:rgba(255,216,102,.34);}',
+      '.smug-voice-x{width:26px;height:26px;border:none;border-radius:999px;background:rgba(255,255,255,.1);color:#dbe2f8;font-size:13px;font-weight:900;cursor:pointer;display:grid;place-items:center;}',
+      '@keyframes smugVoiceIn{from{opacity:0;transform:translate(-50%,-18px) scale(.94)}to{opacity:1;transform:translate(-50%,0) scale(1)}}',
+      '@keyframes smugVoicePulse{0%{box-shadow:0 0 0 0 rgba(255,216,102,.55)}70%{box-shadow:0 0 0 10px rgba(255,216,102,0)}100%{box-shadow:0 0 0 0 rgba(255,216,102,0)}}',
       '@keyframes smugAdFade{from{opacity:0}to{opacity:1}}',
       '@keyframes smugAdPop{from{opacity:0;transform:scale(.82) rotate(-1.5deg)}to{opacity:1;transform:scale(1) rotate(0deg)}}'
     ].join('\n');
@@ -135,6 +162,92 @@
         window.GameAudio.play('tip');
       }
     } catch (_) {}
+  }
+
+  function closeVoiceToast() {
+    if (voiceAudio) {
+      try { voiceAudio.pause(); } catch (_) {}
+      voiceAudio = null;
+    }
+    if (voiceToastEl && voiceToastEl.parentNode) {
+      voiceToastEl.parentNode.removeChild(voiceToastEl);
+    }
+    voiceToastEl = null;
+  }
+
+  function scheduleVoiceFollowup() {
+    if (voiceTimerId) {
+      clearTimeout(voiceTimerId);
+      voiceTimerId = null;
+    }
+    voiceTimerId = setTimeout(function () {
+      voiceTimerId = null;
+      playVoiceCoach(false);
+    }, VOICE_DELAY_MS);
+  }
+
+  function playVoiceCoach(force) {
+    if (!force && isTitleVisible()) return false;
+    injectStyles();
+    closeVoiceToast();
+
+    var pick = pickNext(VOICES, lastVoiceIdx);
+    lastVoiceIdx = pick.idx;
+    var item = pick.item;
+    if (!item) return false;
+
+    var toast = document.createElement('div');
+    toast.id = 'smug-voice-toast';
+    toast.className = 'smug-voice-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    toast.innerHTML =
+      '<div class="smug-voice-icon" aria-hidden="true">🔊</div>' +
+      '<div class="smug-voice-copy">' +
+        '<div class="smug-voice-label">거만 고2 AI 음성 훈수</div>' +
+        '<div class="smug-voice-text">“' + item.text + '”</div>' +
+      '</div>' +
+      '<div class="smug-voice-actions">' +
+        '<button type="button" class="smug-voice-btn" data-voice-play style="display:none">듣기</button>' +
+        '<button type="button" class="smug-voice-x" data-voice-close aria-label="음성 훈수 닫기">✕</button>' +
+      '</div>';
+
+    var playBtn = toast.querySelector('[data-voice-play]');
+    var audio = new Audio(item.src);
+    audio.volume = 0.95;
+    voiceAudio = audio;
+
+    var autoHideTimer = null;
+    audio.addEventListener('ended', function () {
+      autoHideTimer = setTimeout(function () {
+        if (voiceToastEl === toast) closeVoiceToast();
+      }, 1200);
+    });
+
+    function startAudio() {
+      var p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () {
+          if (playBtn) playBtn.style.display = 'none';
+        }).catch(function () {
+          if (playBtn) playBtn.style.display = 'inline-flex';
+        });
+      }
+    }
+
+    toast.addEventListener('click', function (ev) {
+      if (ev.target && ev.target.closest && ev.target.closest('[data-voice-close]')) {
+        if (autoHideTimer) clearTimeout(autoHideTimer);
+        closeVoiceToast();
+      } else if (ev.target && ev.target.closest && ev.target.closest('[data-voice-play]')) {
+        startAudio();
+      }
+    });
+
+    document.body.appendChild(toast);
+    voiceToastEl = toast;
+    startAudio();
+    return true;
   }
 
   function closeAd() {
@@ -202,6 +315,7 @@
     document.body.appendChild(backdrop);
     overlayEl = backdrop;
     playCue();
+    scheduleVoiceFollowup();
     return true;
   }
 
@@ -228,10 +342,14 @@
 
   window.SmugAdV14 = {
     showNow: function () { return showAd(true); },
+    playVoiceNow: function () { return playVoiceCoach(true); },
     close: closeAd,
+    closeVoice: closeVoiceToast,
     next: function () { closeAd(); return showAd(true); },
     lines: LINES.slice(),
     images: IMAGES.slice(),
-    intervalMs: INTERVAL_MS
+    voices: VOICES.slice(),
+    intervalMs: INTERVAL_MS,
+    voiceDelayMs: VOICE_DELAY_MS
   };
 })();
