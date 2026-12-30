@@ -3222,7 +3222,7 @@
 .btl-opp-rewards span { background: rgba(255,255,255,.06); padding: 2px 7px; border-radius: 8px; white-space: nowrap; }
 .btl-opp-check { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,.2); display: grid; place-items: center; font-size: 13px; font-weight: 900; color: #1c1917; }
 .btl-opp.is-selected .btl-opp-check { background: var(--btl-gold); border-color: var(--btl-gold); }
-.btl-start { width: 100%; min-height: 56px; border: none; border-radius: 18px; font-family: 'Jua', 'Pretendard', sans-serif; font-size: 20px; letter-spacing: .5px; color: #1a1306; background: linear-gradient(135deg, #fde68a, #fbbf24 45%, #f59e0b); box-shadow: 0 8px 24px rgba(251,191,36,.35), inset 0 -3px 0 rgba(0,0,0,.15); cursor: pointer; }
+.btl-start { width: 100%; min-height: 58px; border: 1.5px solid #fff3c4; border-radius: 18px; font-family: 'Noto Serif KR', 'Cinzel', serif; font-weight: 900; font-size: 20px; letter-spacing: 0.06em; color: #1b1304; text-shadow: 0 1px 0 rgba(255,255,255,.45); background: linear-gradient(180deg, #fff0b8 0%, #f5c344 48%, #c98a12 100%); box-shadow: 0 8px 24px rgba(251,191,36,.35), inset 0 -3px 0 rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.65); cursor: pointer; }
 .btl-start:active { transform: translateY(2px) scale(.99); box-shadow: 0 4px 12px rgba(251,191,36,.3); }
 .btl-start-note { font-size: 12px; color: var(--btl-muted); text-align: center; margin: -4px 0 0; line-height: 1.4; }
 .btl-rules { border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid var(--btl-border); padding: 0 12px; }
