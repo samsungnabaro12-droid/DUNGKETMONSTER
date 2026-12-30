@@ -18,7 +18,21 @@
     { src: 'assets/voice/smug_05.mp3', text: '야 잠깐, 그거 강화 왜 안 해? 답답해서 내가 직접 해 주고 싶네.' },
     { src: 'assets/voice/smug_06.mp3', text: '에이~ 설마 방금 거 실수야? 고2인 내가 봐도 그건 좀 아쉽다.' },
     { src: 'assets/voice/smug_07.mp3', text: '솔직히 말해 봐, 내 훈수 듣고 싶어서 계속 게임하는 거지? 인정해라.' },
-    { src: 'assets/voice/smug_08.mp3', text: '아까 광고 봤지? 괜찮아, 내 목소리 들으면 멘탈 좀 잡힐 거야. 자, 집중해!' }
+    { src: 'assets/voice/smug_08.mp3', text: '아까 광고 봤지? 괜찮아, 내 목소리 들으면 멘탈 좀 잡힐 거야. 자, 집중해!' },
+    { src: 'assets/voice/smug_09.mp3', text: '야, 천장도 없는데 계속 뜯는 거 좀 대단하다? 근데 난 원래 한 방에 UR 띄우거든.' },
+    { src: 'assets/voice/smug_10.mp3', text: '지금 손가락 떨리는 거 다 보여. 진정하고 내 훈수나 잘 들어.' },
+    { src: 'assets/voice/smug_11.mp3', text: '에휴, 덱 구성이 이게 최선이야? 내가 야자 시간에 짜도 이거보단 잘 짜겠다.' },
+    { src: 'assets/voice/smug_12.mp3', text: '오만둥 들고 있으면 뭐 해, 쓸 줄을 알아야지. 농담이야, 화내지 마.' },
+    { src: 'assets/voice/smug_13.mp3', text: '야, 방금 그 턴에 에너지 붙였어야지! 아, 답답해 진짜.' },
+    { src: 'assets/voice/smug_14.mp3', text: '나? 원래 이런 카드게임은 눈 감고도 이겨. 믿거나 말거나~' },
+    { src: 'assets/voice/smug_15.mp3', text: '도감 319종 언제 다 채울래? 나한테 과외라도 받을래?' },
+    { src: 'assets/voice/smug_16.mp3', text: '배틀 졌다고 울지 마. 나도 가끔… 아니 난 안 져 봤는데?' },
+    { src: 'assets/voice/smug_17.mp3', text: '어휴, 그 카드 아끼다가 게임 끝나겠다. 과감하게 좀 내 봐!' },
+    { src: 'assets/voice/smug_18.mp3', text: '이 게임 진짜 얼굴이 다 한 거 알지? 인정하면 추천이나 한 번 눌러.' },
+    { src: 'assets/voice/smug_19.mp3', text: '야, 코인 아껴서 집 사게? 합성할 거 있으면 빨리 눌러라.' },
+    { src: 'assets/voice/smug_20.mp3', text: '방금 네 표정 좀 웃겼을 것 같은데. 나한테 다 들켰어.' },
+    { src: 'assets/voice/smug_21.mp3', text: '10연차 돌리기 전에 나한테 절 한 번 해야지. 농담인데, 할 거면 지금 해.' },
+    { src: 'assets/voice/smug_22.mp3', text: '다음 30초 뒤에도 내가 지켜보고 있다. 긴장 풀지 마라!' }
   ];
 
   var IMAGES = [
