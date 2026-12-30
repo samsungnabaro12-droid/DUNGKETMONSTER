@@ -98,8 +98,34 @@
   }
 
   function syncLobbyKadoong() {
+    var val = fmt(getKadoong());
     var el = document.getElementById('lobby-res-kadoong');
-    if (el) el.textContent = fmt(getKadoong());
+    if (el) el.textContent = val;
+    var gEl = document.getElementById('dks-gacha-kadoong-val');
+    if (gEl) gEl.textContent = val;
+  }
+
+  function mountGachaBanner() {
+    if (document.getElementById('dks-gacha-kadoong-bar')) return;
+    var host = document.querySelector('#panel-gacha, [data-panel="gacha"], .tab-panel:not([hidden])');
+    if (!host) return;
+    // 가챠 패널이 맞는지 확인 (팩 선택 영역 포함)
+    if (!host.querySelector('.pack-carousel, .gacha-packs, [role="tablist"]')) return;
+    var bar = document.createElement('div');
+    bar.id = 'dks-gacha-kadoong-bar';
+    bar.className = 'dks-gacha-bar';
+    bar.innerHTML = [
+      '<div class="dks-gacha-left">',
+      '  <div class="dks-gacha-line">',
+      '    <span class="dks-gacha-badge">카둥</span>',
+      '    <strong class="dks-gacha-val" id="dks-gacha-kadoong-val">' + fmt(getKadoong()) + '</strong>',
+      '    <span class="dks-gacha-unit">개 보유</span>',
+      '  </div>',
+      '  <div class="dks-gacha-desc">카드팩 1팩 = 카둥 +1 (10연속 +10) · 상점에서 원하는 카드 확정 구매</div>',
+      '</div>',
+      '<button type="button" class="dks-gacha-shop-btn" data-lobby-open-shop>상점</button>'
+    ].join('\n');
+    host.insertBefore(bar, host.firstChild);
   }
 
   function syncModalCurrency() {
@@ -167,7 +193,15 @@
       '.dks-buy:disabled{opacity:.42;cursor:not-allowed;}',
       '.dks-locked{padding:8px 10px;border-radius:10px;border:1px solid rgba(250,204,21,.45);background:rgba(15,23,42,.82);color:#fde047;font-size:11.5px;font-weight:800;text-align:center;white-space:nowrap;}',
       '.dks-more{margin:4px auto 0;height:36px;padding:0 20px;border-radius:999px;border:1px solid rgba(255,214,102,.45);background:rgba(30,41,59,.88);color:#fde68a;font-size:12.5px;font-weight:700;cursor:pointer;}',
-      '.dks-empty{text-align:center;padding:30px 12px;color:#94a3b8;font-size:13px;}'
+      '.dks-empty{text-align:center;padding:30px 12px;color:#94a3b8;font-size:13px;}',
+      '.dks-gacha-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 10px;padding:9px 12px;border-radius:14px;border:1px solid rgba(94,234,212,.42);background:linear-gradient(135deg,rgba(13,44,48,.88),rgba(15,23,42,.9));box-shadow:0 6px 16px rgba(0,0,0,.28);}',
+      '.dks-gacha-left{min-width:0;flex:1 1 auto;}',
+      '.dks-gacha-line{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;}',
+      '.dks-gacha-badge{font-size:11px;font-weight:800;color:#0f2928;background:linear-gradient(180deg,#5eead4,#14b8a6);padding:2px 7px;border-radius:999px;}',
+      '.dks-gacha-val{font-size:16px;font-weight:900;color:#5eead4;font-variant-numeric:tabular-nums;}',
+      '.dks-gacha-unit{font-size:11.5px;color:#cbd5e1;font-weight:700;}',
+      '.dks-gacha-desc{font-size:10.5px;color:#cbd5e1;margin-top:3px;line-height:1.35;}',
+      '.dks-gacha-shop-btn{flex:0 0 auto;height:32px;padding:0 12px;border-radius:999px;border:1.5px solid rgba(255,214,102,.65);background:linear-gradient(180deg,#f59e0b,#b45309);color:#1c1100;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;}'
     ].join('\n');
     var st = document.createElement('style');
     st.id = STYLE_ID;
@@ -456,6 +490,9 @@
   function init() {
     injectStyles();
     syncLobbyKadoong();
+    mountGachaBanner();
+    setTimeout(mountGachaBanner, 500);
+    setTimeout(mountGachaBanner, 1500);
     bindEvents();
   }
 
