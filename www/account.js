@@ -140,7 +140,7 @@
       col: col,
       unique: unique,
       totalCopies: totalCopies,
-      totalCards: Array.isArray(window.CARDS) ? window.CARDS.length : 219,
+      totalCards: Array.isArray(window.CARDS) ? window.CARDS.length : 319,
       upgradedCount: upgradedCount,
       maxLevelCount: maxLevelCount,
       hasCurrencyCard: hasCurrencyCard,
