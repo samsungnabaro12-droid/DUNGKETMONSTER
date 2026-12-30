@@ -137,6 +137,9 @@
       if (ld) ld.textContent = fmtNum(cur.dust == null ? 0 : cur.dust);
     }
     updateMissionDot();
+    if (window.ChallengesV14 && typeof window.ChallengesV14.refreshBadge === 'function') {
+      try { window.ChallengesV14.refreshBadge(); } catch (e) {}
+    }
     if (missionsOpen) renderMissionsBody();
   }
 
@@ -299,6 +302,10 @@
   function renderMissionsBody() {
     var body = document.getElementById('missions-body');
     if (!body) return;
+    if (window.ChallengesV14 && typeof window.ChallengesV14.renderInto === 'function') {
+      window.ChallengesV14.renderInto(body);
+      return;
+    }
     var rows = buildMissionRows();
 
     if (!rows.length) {
@@ -1096,6 +1103,10 @@
         {
           heading: '3. 100마리 전원 Pocket 4종 기믹 실전 탑재',
           desc: '신규 100종 모두 트래시 연계 · 에너지 부착(부스팅) · 벤치 보호/스플래시 · 기절 카운터를 공격 효과에 갖춰 실제 배틀에서 즉시 발동돼요.'
+        },
+        {
+          heading: '4. 대규모 도전과제 225종 추가 (영구 220 + 일일 5)',
+          desc: '도감 수집 · 11속성 마스터(55종) · 강화/합성 · 뽑기 · 배틀/연승 · 덱/즐겨찾기 · 재화 · v1.4 스페셜까지 8개 카테고리, 상태 필터, 검색, 원터치 모두 받기를 지원해요.'
         }
       ]
     },
