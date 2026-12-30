@@ -56,33 +56,76 @@
     } catch (e) {}
   }
 
+  function triggerSlapAudio(ctx) {
+    var now = ctx.currentTime;
+    // 1) 날카로운 손바닥 스냅 (찰-!)
+    var snapLen = Math.floor(ctx.sampleRate * 0.055);
+    var snapBuf = ctx.createBuffer(1, snapLen, ctx.sampleRate);
+    var sData = snapBuf.getChannelData(0);
+    for (var i = 0; i < snapLen; i++) {
+      sData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / snapLen, 3.0);
+    }
+    var snapSrc = ctx.createBufferSource();
+    snapSrc.buffer = snapBuf;
+    var snapHp = ctx.createBiquadFilter();
+    snapHp.type = 'highpass';
+    snapHp.frequency.setValueAtTime(2200, now);
+    var snapGain = ctx.createGain();
+    snapGain.gain.setValueAtTime(0.78, now);
+    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    snapSrc.connect(snapHp);
+    snapHp.connect(snapGain);
+    snapGain.connect(ctx.destination);
+    snapSrc.start(now);
+
+    // 2) 찰진 볼 크랙 (-싹!)
+    var crackLen = Math.floor(ctx.sampleRate * 0.14);
+    var crackBuf = ctx.createBuffer(1, crackLen, ctx.sampleRate);
+    var cData = crackBuf.getChannelData(0);
+    for (var j = 0; j < crackLen; j++) {
+      cData[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / crackLen, 1.8);
+    }
+    var crackSrc = ctx.createBufferSource();
+    crackSrc.buffer = crackBuf;
+    var crackBp = ctx.createBiquadFilter();
+    crackBp.type = 'bandpass';
+    crackBp.frequency.setValueAtTime(1950, now);
+    crackBp.frequency.exponentialRampToValueAtTime(920, now + 0.13);
+    crackBp.Q.setValueAtTime(0.9, now);
+    var crackGain = ctx.createGain();
+    crackGain.gain.setValueAtTime(0.68, now);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    crackSrc.connect(crackBp);
+    crackBp.connect(crackGain);
+    crackGain.connect(ctx.destination);
+    crackSrc.start(now);
+
+    // 3) 통통한 저음 임팩트
+    var osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(62, now + 0.085);
+    var oscGain = ctx.createGain();
+    oscGain.gain.setValueAtTime(0.42, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.095);
+  }
+
   function playSlapSound() {
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       var ctx = playSlapSound._ctx || (playSlapSound._ctx = new AC());
-      if (ctx.state === 'suspended') ctx.resume();
-      var now = ctx.currentTime;
-      // 짧은 화이트노이즈 팝(만화 짝! 소리)
-      var len = Math.floor(ctx.sampleRate * 0.09);
-      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      var data = buf.getChannelData(0);
-      for (var i = 0; i < len; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(function () {
+          try { triggerSlapAudio(ctx); } catch (e) {}
+        }).catch(function () {});
+      } else {
+        triggerSlapAudio(ctx);
       }
-      var src = ctx.createBufferSource();
-      src.buffer = buf;
-      var filt = ctx.createBiquadFilter();
-      filt.type = 'bandpass';
-      filt.frequency.setValueAtTime(1600, now);
-      filt.Q.setValueAtTime(1.1, now);
-      var gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.26, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-      src.connect(filt);
-      filt.connect(gain);
-      gain.connect(ctx.destination);
-      src.start(now);
     } catch (e) {}
   }
 
