@@ -207,14 +207,107 @@
     if (window.console && console.log) console.log('[GameFeatures]', msg);
   }
 
+  var LOCAL_DECKS_KEY = 'ep_local_deck_slots_v1';
+  var LOCAL_HISTORY_KEY = 'ep_local_history_v1';
+
+  function readLocalJSON(key, fallback) {
+    try {
+      var raw = window.localStorage && window.localStorage.getItem(key);
+      if (!raw) return fallback;
+      var parsed = JSON.parse(raw);
+      return parsed == null ? fallback : parsed;
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function writeLocalJSON(key, value) {
+    try {
+      if (window.localStorage) window.localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {}
+  }
+
+  function localApiFallback(method, path, body) {
+    var m = String(method || 'GET').toUpperCase();
+    var p = String(path || '').split('?')[0];
+    if (p === 'api/decks' && m === 'GET') {
+      var list = readLocalJSON(LOCAL_DECKS_KEY, []);
+      if (!Array.isArray(list)) list = [];
+      list.sort(function (a, b) { return (Number(a.slot) || 0) - (Number(b.slot) || 0); });
+      return { ok: true, decks: list, local: true };
+    }
+    if (p === 'api/decks/save' && m === 'POST') {
+      var slot = Math.max(1, Math.min(20, Number(body && body.slot) || 0));
+      if (!slot) return { ok: false, error: '올바른 슬롯 번호가 아니에요.' };
+      var name = String((body && body.name) || (slot + '번 덱')).trim().slice(0, 20) || (slot + '번 덱');
+      var deck = (body && Array.isArray(body.deck)) ? body.deck.slice() : [];
+      var now = Math.floor(Date.now() / 1000);
+      var decks = readLocalJSON(LOCAL_DECKS_KEY, []);
+      if (!Array.isArray(decks)) decks = [];
+      var rec = { slot: slot, name: name, deck: deck, updatedAt: now };
+      var found = false;
+      for (var i = 0; i < decks.length; i++) {
+        if (Number(decks[i] && decks[i].slot) === slot) {
+          decks[i] = rec;
+          found = true;
+          break;
+        }
+      }
+      if (!found) decks.push(rec);
+      decks.sort(function (a, b) { return (Number(a.slot) || 0) - (Number(b.slot) || 0); });
+      writeLocalJSON(LOCAL_DECKS_KEY, decks);
+      return { ok: true, deck: rec, local: true };
+    }
+    if (p === 'api/decks/delete' && m === 'POST') {
+      var delSlot = Number(body && body.slot) || 0;
+      var cur = readLocalJSON(LOCAL_DECKS_KEY, []);
+      if (!Array.isArray(cur)) cur = [];
+      var next = cur.filter(function (x) { return Number(x && x.slot) !== delSlot; });
+      writeLocalJSON(LOCAL_DECKS_KEY, next);
+      return { ok: true, local: true };
+    }
+    if (p === 'api/history' && m === 'GET') {
+      var hist = readLocalJSON(LOCAL_HISTORY_KEY, []);
+      if (!Array.isArray(hist)) hist = [];
+      return { ok: true, history: hist, local: true };
+    }
+    if (p === 'api/history/add' && m === 'POST') {
+      var hlist = readLocalJSON(LOCAL_HISTORY_KEY, []);
+      if (!Array.isArray(hlist)) hlist = [];
+      var entry = {
+        id: 'local_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        mode: (body && body.mode) || 'ai',
+        opponent: (body && body.opponent) || 'AI',
+        won: !!(body && body.won),
+        score: body && body.score != null ? String(body.score) : '',
+        mvp: body && body.mvp != null ? String(body.mvp) : '',
+        at: Math.floor(Date.now() / 1000)
+      };
+      hlist.unshift(entry);
+      if (hlist.length > 20) hlist.length = 20;
+      writeLocalJSON(LOCAL_HISTORY_KEY, hlist);
+      return { ok: true, match: entry, local: true };
+    }
+    return null;
+  }
+
   function api(method, path, body) {
     var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
     if (body !== undefined) opts.body = JSON.stringify(body);
     return fetch(path, opts).then(function (r) {
-      return r.json().catch(function () {
+      return r.json().then(function (data) {
+        if (!r.ok && (!data || !data.ok)) {
+          var fb = localApiFallback(method, path, body);
+          if (fb) return fb;
+        }
+        return data;
+      }).catch(function () {
+        var fb = localApiFallback(method, path, body);
+        if (fb) return fb;
         return { ok: false, error: '응답 오류 (HTTP ' + r.status + ')', offline: true };
       });
     }).catch(function () {
+      var fb = localApiFallback(method, path, body);
+      if (fb) return fb;
       // APK 단독 실행 등 서버가 없는 환경: 온라인 전용 기능은 조용히 실패 처리
       return { ok: false, error: '오프라인 상태입니다. (온라인 전용 기능)', offline: true };
     });
