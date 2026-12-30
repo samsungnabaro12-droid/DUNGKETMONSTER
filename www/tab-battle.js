@@ -78,7 +78,19 @@
     var fb = EL_FALLBACK[id] || { name: id || '무색', emoji: '', color: '#cbd5e1' };
     return { id: id, name: e.name || fb.name, emoji: e.emoji || fb.emoji, color: e.color || fb.color };
   }
-  function elEmoji(id) { return elInfo(id).emoji; }
+  function elEmoji(id) {
+    if (window.CardArt && typeof window.CardArt.elementIcon === 'function') {
+      var col = elColor(id);
+      return '<span class="btl-el-svg" style="color:' + col + '">' + window.CardArt.elementIcon(id || 'colorless', 13) + '</span>';
+    }
+    return elInfo(id).emoji;
+  }
+  function elIconSvg(id, size) {
+    if (window.CardArt && typeof window.CardArt.elementIcon === 'function') {
+      return '<span class="btl-el-svg" style="color:' + elColor(id) + ';width:' + (size || 16) + 'px;height:' + (size || 16) + 'px">' + window.CardArt.elementIcon(id || 'colorless', size || 16) + '</span>';
+    }
+    return esc(elInfo(id).name || '');
+  }
   function elColor(id) { return elInfo(id).color; }
   function isEnergyElement(id) { return !!id && id !== 'colorless' && (!!elements()[id] || !!EL_FALLBACK[id]); }
 
@@ -98,7 +110,7 @@
         if (html && typeof html === 'string') return html;
       } catch (e) {}
     }
-    return '<span class="btl-art-fb">' + elEmoji(card && card.element) + '</span>';
+    return '<span class="btl-art-fb">' + elIconSvg(card && card.element, 26) + '</span>';
   }
 
   function cardById(id) {
@@ -1660,7 +1672,7 @@
     var info = readDeckInfo();
     if (!info.ok) {
       var fixed = tryAutoFixDeck(info);
-      if (fixed) toast('E 덱을 자동으로 완성했어요! (20장)');
+      if (fixed) toast('덱을 자동으로 완성했어요! (20장)');
     }
     audio('tap');
     setupBattle(ai);
@@ -1935,7 +1947,7 @@
     else cls += ' is-used';
     var label = S.armedEnergy ? '대상 선택' : (avail ? '탭/드래그' : '사용됨');
     return '<button type="button" class="' + cls + '" data-act="orb" aria-label="에너지 구슬 — ' + label + '">' +
-      '<span class="btl-orb-core"><span class="btl-orb-emoji">' + elEmoji(p.energyType) + '</span></span>' +
+      '<span class="btl-orb-core" style="--orb-rgb:' + elRgb(p.energyType, '56,189,248') + '"><span class="btl-orb-emoji">' + elIconSvg(p.energyType, 22) + '</span></span>' +
       '<span class="btl-orb-label">' + label + '</span>' +
       '</button>';
   }
@@ -1958,7 +1970,7 @@
       return '<div class="btl-pendingbar"><span>' + txt + '</span><button type="button" data-act="cancel-pending">취소</button></div>';
     }
     if (S.armedEnergy && p.energyOrb > 0 && !b.flags.energyUsed && b.turn === 'player') {
-      return '<div class="btl-pendingbar"><span>E 에너지를 부착할 몬스터를 탭하세요</span><button type="button" data-act="cancel-pending">취소</button></div>';
+      return '<div class="btl-pendingbar"><span>에너지를 부착할 몬스터를 탭하세요</span><button type="button" data-act="cancel-pending">취소</button></div>';
     }
     return '';
   }
@@ -2000,13 +2012,13 @@
 
     return '<div class="' + screenCls + '">' +
       '<div class="btl-topbar">' +
-        '<div class="btl-vs"><span class="btl-vs-tag">VS</span><span class="btl-vs-name">' + esc(ai.emoji || '') + ' ' + esc(ai.name || '상대') + '</span><span class="btl-vs-turn">턴 ' + b.turnNo + '</span></div>' +
-        '<button type="button" class="btl-quit" data-act="surrender-open">️ 기권</button>' +
+        '<div class="btl-vs"><span class="btl-vs-tag">VS</span><span class="btl-vs-name">' + elIconSvg(ai.element, 16) + ' ' + esc(ai.name || '상대') + '</span><span class="btl-vs-turn">턴 ' + b.turnNo + '</span></div>' +
+        '<button type="button" class="btl-quit" data-act="surrender-open">기권</button>' +
       '</div>' +
 
       '<section class="btl-board btl-board--ai" style="--foe-rgb:' + foeRgb + ';" aria-label="상대 진영">' +
         '<div class="btl-board-head">' +
-          '<div class="btl-who"><span class="btl-who-emoji">' + esc(ai.emoji || '') + '</span><span class="btl-who-name">' + esc(ai.name || '상대') + '</span></div>' +
+          '<div class="btl-who"><span class="btl-who-emoji">' + elIconSvg(ai.element, 18) + '</span><span class="btl-who-name">' + esc(ai.name || '상대') + '</span></div>' +
           '<div class="btl-pips" aria-label="상대 포인트 ' + a.points + '/3">' + pipsHTML(a.points) + '</div>' +
           '<div class="btl-deckcount"><img class="btl-mini-back" src="assets/card-back.jpg" alt=""> ' + a.deck.length + '</div>' +
         '</div>' +
@@ -2863,6 +2875,298 @@
 
 @media (prefers-reduced-motion: reduce) {
   .btl-root *, .btl-root *::before, .btl-root *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* ======================================================================
+ * v1.3.6 1000x POCKET STADIUM ARENA OVERHAUL
+ * ====================================================================== */
+.btl-el-svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.btl-el-svg svg { width: 100%; height: 100%; display: block; }
+
+/* Full Stadium Playmat Background */
+.btl-screen {
+  position: relative;
+  padding: 10px 10px 12px;
+  border-radius: 22px;
+  border: 1.5px solid rgba(255, 226, 133, 0.42);
+  background:
+    linear-gradient(180deg, rgba(6, 12, 26, 0.72) 0%, rgba(10, 18, 36, 0.48) 46%, rgba(6, 12, 26, 0.78) 100%),
+    url('assets/battle-mat.jpg') center / cover no-repeat,
+    #0b1428;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  gap: 8px;
+}
+
+/* Top VS Bar */
+.btl-topbar {
+  background: rgba(8, 14, 28, 0.72);
+  border: 1px solid rgba(255, 226, 133, 0.28);
+  border-radius: 14px;
+  padding: 6px 10px;
+  backdrop-filter: blur(8px);
+}
+.btl-vs-tag {
+  background: linear-gradient(180deg, #ffe285, #d49a22);
+  color: #1b1304;
+  font-family: 'Barlow Condensed', 'Do Hyeon', sans-serif;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 8px;
+  letter-spacing: 0.06em;
+  box-shadow: 0 2px 6px rgba(212, 154, 34, 0.45);
+}
+.btl-vs-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: 'Do Hyeon', 'Pretendard', sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  color: #fff7d6;
+}
+.btl-vs-turn {
+  font-family: 'Barlow Condensed', 'Pretendard', sans-serif;
+  font-weight: 800;
+  font-size: 12px;
+  color: #93c5fd;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.btl-quit {
+  background: rgba(127, 29, 29, 0.72);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+  font-family: 'Do Hyeon', 'Pretendard', sans-serif;
+  font-size: 13px;
+  padding: 5px 12px;
+  border-radius: 10px;
+}
+
+/* Semi-transparent Stadium Boards */
+.btl-board {
+  background: rgba(9, 15, 30, 0.52) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 18px !important;
+  padding: 8px !important;
+  backdrop-filter: blur(4px);
+}
+.btl-who { display: inline-flex; align-items: center; gap: 6px; }
+.btl-who-emoji { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255, 226, 133, 0.35); }
+.btl-who-name { font-family: 'Do Hyeon', 'Pretendard', sans-serif; font-size: 14px; font-weight: 400; color: #fff7d6; }
+
+/* Field Grid: HUGE Hero Active Card + 3 Bench Cards */
+.btl-mon--active:not(.btl-mon--empty) {
+  padding: 8px 10px !important;
+  gap: 10px !important;
+  border-width: 1.5px !important;
+  border-color: rgba(var(--el-rgb, 255, 226, 133), 0.72) !important;
+  background: linear-gradient(135deg, rgba(var(--el-rgb, 56, 189, 248), 0.24), rgba(10, 16, 32, 0.88) 65%) !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52), 0 0 18px rgba(var(--el-rgb, 56, 189, 248), 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  border-radius: 16px !important;
+}
+
+/* FIX: Absolute-filled crisp artwork containers so atlas SVGs NEVER collapse to 0x0 */
+.btl-mon-art {
+  position: relative !important;
+  display: block !important;
+  flex: 0 0 72px !important;
+  width: 72px !important;
+  height: 72px !important;
+  border-radius: 12px !important;
+  border: 1.5px solid rgba(255, 226, 133, 0.45) !important;
+  background: #0d1629 !important;
+  overflow: hidden !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
+}
+.btl-mon--bench .btl-mon-art {
+  flex: 0 0 44px !important;
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 9px !important;
+}
+.btl-mon-art > svg,
+.btl-mon-art > img,
+.btl-mon-art svg.tcg-art-svg,
+.btl-mon-art img.tcg-art-img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  display: block !important;
+  object-fit: cover !important;
+}
+.btl-mon-name {
+  font-family: 'Do Hyeon', 'Pretendard', sans-serif !important;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  color: #fffdf5 !important;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+.btl-mon--bench .btl-mon-name { font-size: 12px !important; }
+.btl-hpbar {
+  height: 16px !important;
+  border-radius: 999px !important;
+  background: rgba(2, 6, 23, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+.btl-hptxt { font-family: 'Barlow Condensed', 'Pretendard', sans-serif !important; font-size: 12px !important; font-weight: 800 !important; letter-spacing: 0.03em; text-shadow: 0 1px 3px rgba(0,0,0,0.85); }
+.btl-weak {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 2px 6px !important;
+  border-radius: 999px !important;
+  background: rgba(239, 68, 68, 0.22) !important;
+  border: 1px solid rgba(248, 113, 113, 0.45) !important;
+  font-size: 10px !important;
+  color: #fecaca !important;
+}
+
+/* Bench Empty Slots */
+.btl-mon--bench.btl-mon--empty {
+  background: rgba(8, 14, 28, 0.36) !important;
+  border: 1.5px dashed rgba(255, 226, 133, 0.28) !important;
+  border-radius: 12px !important;
+  min-height: 54px !important;
+}
+
+/* Center Scoreboard & 3D Glowing Energy Orb */
+.btl-center {
+  background: rgba(7, 13, 27, 0.68) !important;
+  border: 1px solid rgba(255, 226, 133, 0.26) !important;
+  border-radius: 16px !important;
+  padding: 7px 10px !important;
+  backdrop-filter: blur(6px);
+}
+.btl-banner {
+  font-family: 'Do Hyeon', 'Pretendard', sans-serif !important;
+  font-size: 15px !important;
+  letter-spacing: 0.04em;
+  border-radius: 999px !important;
+  padding: 4px 12px !important;
+}
+.btl-banner.is-player {
+  background: linear-gradient(90deg, rgba(14, 165, 233, 0.32), rgba(251, 191, 36, 0.28)) !important;
+  border: 1px solid rgba(125, 211, 252, 0.55) !important;
+  color: #fef9c3 !important;
+}
+.btl-orb-core {
+  width: 48px !important;
+  height: 48px !important;
+  border-radius: 50% !important;
+  border: 2px solid rgba(255, 255, 255, 0.65) !important;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.92), rgba(var(--orb-rgb, 56, 189, 248), 0.92) 48%, rgba(15, 23, 42, 0.95) 95%) !important;
+  box-shadow: 0 0 18px rgba(var(--orb-rgb, 56, 189, 248), 0.72), inset 0 -4px 8px rgba(0, 0, 0, 0.38) !important;
+}
+.btl-orb.is-ready .btl-orb-core { animation: btlOrbPulse 1.7s ease-in-out infinite; }
+@keyframes btlOrbPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 14px rgba(var(--orb-rgb, 56, 189, 248), 0.62), inset 0 -4px 8px rgba(0, 0, 0, 0.38); }
+  50% { transform: scale(1.09); box-shadow: 0 0 26px rgba(var(--orb-rgb, 56, 189, 248), 0.95), inset 0 -4px 8px rgba(0, 0, 0, 0.3); }
+}
+.btl-orb-emoji { display: inline-flex; align-items: center; justify-content: center; }
+
+/* Lush Vertical TCG Pocket Hand Cards */
+.btl-hand {
+  gap: 8px !important;
+  padding: 10px 4px 8px !important;
+  justify-content: safe center;
+}
+.btl-hcard {
+  width: 92px !important;
+  height: 128px !important;
+  padding: 5px !important;
+  border-radius: 13px !important;
+  border: 1.5px solid rgba(255, 226, 133, 0.38) !important;
+  background: linear-gradient(170deg, rgba(28, 39, 69, 0.96), rgba(11, 17, 34, 0.98)) !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55) !important;
+  transition: transform 0.16s cubic-bezier(.2, 1.3, .4, 1), box-shadow 0.16s !important;
+}
+.btl-hcard:hover {
+  transform: translateY(-8px) scale(1.05) !important;
+  z-index: 8;
+  box-shadow: 0 14px 26px rgba(0, 0, 0, 0.65), 0 0 18px rgba(255, 226, 133, 0.4) !important;
+}
+.btl-hcard.is-playable {
+  border-color: #fde047 !important;
+  box-shadow: 0 0 0 1.5px rgba(253, 224, 71, 0.45), 0 8px 18px rgba(251, 191, 36, 0.32) !important;
+}
+.btl-hcard-art {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  height: 76px !important;
+  flex: 0 0 76px !important;
+  border-radius: 9px !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background: #0b1324 !important;
+  overflow: hidden !important;
+}
+.btl-hcard-art > svg,
+.btl-hcard-art > img,
+.btl-hcard-art svg.tcg-art-svg,
+.btl-hcard-art img.tcg-art-img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  display: block !important;
+  object-fit: cover !important;
+}
+.btl-hcard-name {
+  font-family: 'Do Hyeon', 'Pretendard', sans-serif !important;
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  color: #fffdf5 !important;
+  margin-top: 2px;
+}
+.btl-hcard-tags {
+  gap: 3px !important;
+  margin-top: auto;
+}
+.btl-hcard-tags i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1) !important;
+  padding: 2px 5px !important;
+  border-radius: 5px !important;
+  font-size: 9.5px !important;
+  color: #e2e8f0 !important;
+}
+
+/* Gleaming 3D End-Turn Button */
+.btl-endturn {
+  font-family: 'Do Hyeon', 'Pretendard', sans-serif !important;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.04em;
+  padding: 12px 22px !important;
+  border-radius: 14px !important;
+  border: 1.5px solid #e0f2fe !important;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 62%, #0369a1 100%) !important;
+  color: #fff !important;
+  box-shadow: 0 5px 0 #0c4a6e, 0 8px 22px rgba(14, 165, 233, 0.45) !important;
+}
+.btl-endturn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 3px 0 #0c4a6e, 0 4px 12px rgba(14, 165, 233, 0.35) !important;
 }
 `;
 
