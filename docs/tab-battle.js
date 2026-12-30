@@ -531,40 +531,42 @@
     return chooseDeckCards(pool, el, deckSize());
   }
 
+  function hasFaceArt(card) {
+    if (!card) return false;
+    if (card.atlas) return true;
+    var img = String(card.image || '');
+    return img.indexOf('custom/') >= 0 || img.indexOf('doong_flex') >= 0 || img.indexOf('dark_06') >= 0;
+  }
+
   function buildAIDeck(ai) {
     var el = isEnergyElement(ai.element) ? ai.element : 'fire';
-    var ids = Array.isArray(ai.deckIds) ? ai.deckIds : [];
-    var cards = [], counts = {};
-    for (var i = 0; i < ids.length; i++) {
-      var c = cardById(ids[i]);
-      if (!c) continue;
-      counts[c.id] = (counts[c.id] || 0) + 1;
-      if (counts[c.id] > maxCopies()) continue;
-      cards.push(c);
-    }
-    var basics = 0;
-    for (var k = 0; k < cards.length; k++) if (isBasicCard(cards[k])) basics++;
     var size = deckSize();
-    if (cards.length >= size && basics >= 1) return cards.slice(0, size);
-    // top up / rebuild from the full pool (own chosen cards included first)
-    var used = {};
-    for (var u = 0; u < cards.length; u++) used[cards[u].id] = (used[cards[u].id] || 0) + 1;
-    var pool = [];
     var list = allCards();
-    for (var j = 0; j < list.length; j++) {
-      var lim = maxCopies() - (used[list[j].id] || 0);
-      if (lim > 0) pool.push({ card: list[j], limit: lim });
+    // 상대 덱 몬스터는 전부 얼굴 합성 일러스트(v1.2/v1.4 atlas 시트) 카드만 사용해 상대 필드에도 100% 얼굴이 나오게 한다.
+    var faceMons = list.filter(function (c) { return isMonsterCard(c) && hasFaceArt(c); });
+    var trainers = list.filter(function (c) { return !isMonsterCard(c); });
+    var pool = [];
+    for (var i = 0; i < faceMons.length; i++) {
+      pool.push({ card: faceMons[i], limit: maxCopies() });
     }
-    var need = Math.max(0, size - cards.length);
-    if (need > 0) cards = cards.concat(chooseDeckCards(pool, el, need));
-    var hasBasic = false;
-    for (var q = 0; q < cards.length; q++) if (isBasicCard(cards[q])) { hasBasic = true; break; }
-    if (!hasBasic) {
-      for (var r = 0; r < list.length; r++) {
-        if (isBasicCard(list[r])) { if (cards.length) cards[cards.length - 1] = list[r]; else cards.push(list[r]); break; }
+    for (var j = 0; j < trainers.length; j++) {
+      pool.push({ card: trainers[j], limit: maxCopies() });
+    }
+    if (pool.length) {
+      var built = chooseDeckCards(pool, el, size);
+      var hasBasic = false;
+      for (var q = 0; q < built.length; q++) if (isBasicCard(built[q])) { hasBasic = true; break; }
+      if (!hasBasic && faceMons.length) {
+        var basicFace = faceMons.filter(function (c) { return isBasicCard(c); });
+        if (basicFace.length) {
+          if (built.length) built[built.length - 1] = basicFace[0];
+          else built.push(basicFace[0]);
+        }
       }
+      if (built.length >= size) return built.slice(0, size);
     }
-    return cards.slice(0, size);
+    var fallbackPool = list.map(function (c) { return { card: c, limit: maxCopies() }; });
+    return chooseDeckCards(fallbackPool, el, size).slice(0, size);
   }
 
   /* ======================================================================
@@ -681,7 +683,7 @@
     var side = actor === 'player' ? b.player : b.aiSide;
     inst.energy.push(side.energyType);
     b.energyBoosts = num(b.energyBoosts, 0) + 1;
-    addLog(b, '⚡ ' + (actor === 'ai' ? '상대 ' : '') + '에너지 부스트! ' + inst.card.name + '에 ' + elEmoji(side.energyType) + ' 에너지 +1 (' + inst.energy.length + ')' + (source ? ' · ' + source : ''));
+    addLog(b, '⚡ ' + (actor === 'ai' ? '상대 ' : '') + '에너지 부스트! ' + inst.card.name + '에 ' + elInfo(side.energyType).name + ' 에너지 +1 (' + inst.energy.length + ')' + (source ? ' · ' + source : ''));
     audio('coin');
     S.fx = {
       popups: [{ uid: inst.uid, text: '+E 부스트!', kind: 'boost' }],
@@ -773,8 +775,10 @@
       aiTurnCount: 0,
       busy: false,
       over: false,
+      setupPhase: true,       // 시작 전 선봉 기본 둥켓몬 직접 선택 (Pocket 룰)
+      tossPhase: false,       // 선공/후공 코인 토스 연출 중
       aiTried: {},
-      goingFirst: 'player',   // 플레이어가 항상 선공 (Pocket 룰: 선공 1턴은 에너지 부착·공격 불가)
+      goingFirst: (Math.random() < 0.5 ? 'player' : 'ai'),   // Pocket 코인 토스: 선공/후공 랜덤 결정
       lastGain: null,         // { side, from, to } — 방금 켜진 포인트 구슬 연출(1회성)
       player: { deck: [], hand: [], active: null, bench: [], points: 0, discard: [], energyType: pEnergy, nextEnergy: pEnergy, energyOrb: 0 },
       aiSide: { deck: [], hand: [], active: null, bench: [], points: 0, discard: [], energyType: aEnergy, nextEnergy: aEnergy, energyOrb: 0 },
@@ -789,7 +793,6 @@
     b.aiSide.deck = shuffle(aCards.map(function (c) { return newInst(c, 'ai'); }));
     b.player.hand = drawOpeningHand(b.player);
     b.aiSide.hand = drawOpeningHand(b.aiSide);
-    var pa = initialActive(b.player);
     var aa = initialActive(b.aiSide);
 
     S.B = b;
@@ -803,11 +806,17 @@
     S.drag = null;
     S.trashSide = null;
 
-    addLog(b, '️ ' + ai.name + '와(과)의 배틀 시작! (상대 에너지 ' + elEmoji(aEnergy) + ')');
-    if (pa) addLog(b, pa.card.name + '을(를) 필드에 내보냈다!');
-    if (aa) addLog(b, ' 상대의 ' + aa.card.name + '이(가) 필드에 나왔다!');
+    addLog(b, ai.name + '와(과)의 배틀 준비! (상대 에너지 ' + elInfo(aEnergy).name + ')');
+    if (aa) addLog(b, '상대의 ' + aa.card.name + '이(가) 준비됐어요. 선봉 둥켓몬을 고르세요!');
 
-    startTurn('player');
+    // 만약 손패에 기본 몬스터가 전혀 없는 극단적 예외라면 즉시 자동 진행
+    var basics = b.player.hand.filter(function (it) { return isBasicCard(it.card); });
+    if (!basics.length) {
+      b.setupPhase = false;
+      var paFallback = initialActive(b.player);
+      if (paFallback) addLog(b, paFallback.card.name + '을(를) 필드에 내보냈다!');
+      startTurn('player');
+    }
   }
 
   function startTurn(side) {
@@ -893,7 +902,7 @@
     p.energyOrb = 0;
     b.flags.energyUsed = true;
     S.armedEnergy = false;
-    addLog(b, 'E ' + inst.card.name + '에 ' + elEmoji(p.energyType) + ' 에너지 부착 (' + inst.energy.length + ')');
+    addLog(b, inst.card.name + '에 ' + elInfo(p.energyType).name + ' 에너지 부착 (' + inst.energy.length + ')');
     audio('coin');
     S.fx = { popups: [{ uid: inst.uid, text: '+E', kind: 'energy' }], energyRing: { uid: inst.uid, color: elColor(p.energyType) } };
     paint();
@@ -1707,7 +1716,7 @@
       A.active.energy.push(A.energyType);
       A.energyOrb = 0;
       b.flags.energyUsed = true;
-      addLog(b, 'E 상대 ' + A.active.card.name + '에 ' + elEmoji(A.energyType) + ' 에너지 부착');
+      addLog(b, '상대 ' + A.active.card.name + '에 ' + elInfo(A.energyType).name + ' 에너지 부착');
       S.fx = { popups: [{ uid: A.active.uid, text: '+E', kind: 'energy' }], energyRing: { uid: A.active.uid, color: elColor(A.energyType) } };
       return aiContinue(520);
     }
@@ -2352,6 +2361,7 @@
 
   function hintText() {
     var b = S.B, p = b.player;
+    if (b.setupPhase) return '선봉(액티브)에 내보낼 기본 둥켓몬을 고르세요!';
     if (b.turn !== 'player') return '상대가 행동 중이에요...';
     if (b.busy) return '잠시만요...';
     if (S.pending) return '황금빛으로 빛나는 벤치 몬스터를 탭하세요.';
@@ -2375,7 +2385,7 @@
     var b = S.B;
     var ai = b.ai || {};
     var p = b.player, a = b.aiSide;
-    var canEnd = b.turn === 'player' && !b.busy && !b.over && !S.pending;
+    var canEnd = !b.setupPhase && b.turn === 'player' && !b.busy && !b.over && !S.pending;
     var screenCls = 'btl-screen btl-pocket';
     var fxNow = S.fx;
     if (fxNow && (fxNow.shake || fxNow.boardShake)) {
@@ -2388,7 +2398,7 @@
 
     return '<div class="' + screenCls + '" style="--foe-rgb:' + foeRgb + ';--my-rgb:' + myRgb + ';">' +
       '<div class="btl-topbar">' +
-        '<div class="btl-vs"><span class="btl-vs-tag">VS</span><span class="btl-vs-name">' + elIconSvg(ai.element, 14) + ' ' + esc(ai.name || '상대') + '</span></div>' +
+        '<div class="btl-vs"><span class="btl-vs-tag">VS</span><span class="btl-vs-name">' + elIconSvg(ai.element, 14) + ' ' + esc(ai.name || '상대') + '</span><span class="btl-foe-hand" aria-label="상대 손패 ' + a.hand.length + '장">🃏 ' + a.hand.length + '장</span></div>' +
         '<button type="button" class="btl-quit" data-act="surrender-open">기권</button>' +
       '</div>' +
 
@@ -2439,8 +2449,49 @@
       '</div>';
   }
 
+  function setupPickerHTML() {
+    var b = S.B;
+    if (!b || !b.setupPhase) return '';
+    var basics = (b.player.hand || []).filter(function (it) { return isBasicCard(it.card); });
+    var cardsHtml = '';
+    for (var i = 0; i < basics.length; i++) {
+      var inst = basics[i];
+      var card = inst.card;
+      var hp = hpLeft(inst);
+      var col = elColor(card.element);
+      cardsHtml += '<button type="button" class="btl-setup-card" data-act="pick-setup-active" data-uid="' + inst.uid + '" style="--sc-c:' + col + '">' +
+        '<span class="btl-setup-art">' + artHTML(card) + '</span>' +
+        '<span class="btl-setup-hp">HP ' + hp + '</span>' +
+        '<span class="btl-setup-name">' + esc(card.name) + '</span>' +
+        '<span class="btl-setup-el">' + elIconSvg(card.element, 12) + ' ' + esc(elInfo(card.element).name) + (card.isEx ? ' · EX' : '') + '</span>' +
+      '</button>';
+    }
+    return '<div class="btl-overlay btl-setup-overlay" role="dialog" aria-modal="true" aria-label="선봉 둥켓몬 선택">' +
+      '<div class="btl-setup-panel">' +
+        '<div class="btl-setup-title">배틀 준비 · 선봉 선택</div>' +
+        '<p class="btl-setup-sub">액티브 필드에 내보낼 기본 둥켓몬을 고르세요!<br>(남은 기본 카드는 배틀 시작 후 벤치에 둘 수 있어요)</p>' +
+        '<div class="btl-setup-grid">' + cardsHtml + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function tossHTML() {
+    var b = S.B;
+    if (!b || !b.tossPhase) return '';
+    var playerFirst = (b.goingFirst === 'player');
+    return '<div class="btl-overlay btl-toss-overlay" role="status" aria-live="polite">' +
+      '<div class="btl-toss-panel">' +
+        '<div class="btl-toss-coin" aria-hidden="true"></div>' +
+        '<div class="btl-toss-result ' + (playerFirst ? 'is-first' : 'is-second') + '">' + (playerFirst ? '선공!' : '후공!') + '</div>' +
+        '<div class="btl-toss-sub">' + (playerFirst ? '내가 먼저 시작해요 (1턴 에너지·공격 제한)' : '상대가 먼저 시작해요 (내 첫 턴부터 에너지·공격 가능!)') + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
   function overlayHTML() {
     if (S.surrenderAsk) return surrenderHTML();
+    if (S.B && S.B.setupPhase) return setupPickerHTML();
+    if (S.B && S.B.tossPhase) return tossHTML();
     if (S.trashSide) return trashHTML();
     return sheetHTML();
   }
@@ -2754,6 +2805,30 @@
         audio('tap');
         paint();
         return;
+      case 'pick-setup-active': {
+        var bPick = S.B;
+        if (!bPick || !bPick.setupPhase) return;
+        var uidPick = num(t.getAttribute('data-uid'), 0);
+        var idxPick = -1;
+        for (var pi = 0; pi < bPick.player.hand.length; pi++) {
+          if (bPick.player.hand[pi].uid === uidPick) { idxPick = pi; break; }
+        }
+        if (idxPick < 0) return;
+        var chosen = bPick.player.hand.splice(idxPick, 1)[0];
+        chosen.playedTurn = 0;
+        bPick.player.active = chosen;
+        bPick.setupPhase = false;
+        bPick.tossPhase = true;
+        audio('coin');
+        addLog(bPick, chosen.card.name + '을(를) 선봉 필드에 내보냈다! 코인 토스: ' + (bPick.goingFirst === 'player' ? '선공!' : '후공!'));
+        paint();
+        later(1250, function () {
+          if (!S.B || S.B.token !== bPick.token || S.B.over) return;
+          bPick.tossPhase = false;
+          startTurn(bPick.goingFirst);
+        });
+        return;
+      }
       case 'start-battle':
         startBattleFlow();
         return;
@@ -2937,7 +3012,7 @@
       try {
         var g = document.createElement('div');
         g.className = 'btl-orb-ghost';
-        g.textContent = elEmoji(S.B && S.B.player ? S.B.player.energyType : 'colorless');
+        g.innerHTML = elEmoji(S.B && S.B.player ? S.B.player.energyType : 'colorless');
         document.body.appendChild(g);
         d.ghost = g;
       } catch (e) {}
@@ -4194,6 +4269,62 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
 .btl-screen .btl-endturn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #0c4a6e, 0 2px 8px rgba(14, 165, 233, 0.35) !important; }
 .btl-screen .btl-pendingbar { flex: 1; min-width: 0; padding: 2px 2px 2px 8px; border-radius: 10px; font-size: 10px; }
 .btl-screen .btl-pendingbar button { min-height: 30px; min-width: 44px; padding: 0 8px; font-size: 10.5px; border-radius: 8px; }
+
+/* opponent hand count pill */
+.btl-foe-hand {
+  display: inline-flex; align-items: center; gap: 3px; flex: none;
+  margin-left: 6px; padding: 2px 7px; border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(251, 191, 36, 0.55);
+  font-family: 'Pretendard', sans-serif; font-size: 10.5px; font-weight: 800; color: #fde68a; line-height: 1.2;
+}
+
+/* opening setup basic monster picker */
+.btl-setup-overlay, .btl-toss-overlay {
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(5, 8, 20, 0.78); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+}
+.btl-setup-panel {
+  width: min(350px, 100%); max-height: 82vh; overflow-y: auto;
+  border-radius: 18px; padding: 16px 14px;
+  background: linear-gradient(160deg, #162246 0%, #0b1024 100%);
+  border: 2px solid #f7cf5f; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.7);
+  text-align: center; color: #fff8dc;
+}
+.btl-setup-title { font-family: 'Do Hyeon', 'Pretendard', sans-serif; font-size: 20px; color: #ffe285; margin-bottom: 4px; }
+.btl-setup-sub { margin: 0 0 12px; font-size: 12px; line-height: 1.4; color: #cbd5e1; }
+.btl-setup-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.btl-setup-card {
+  width: 96px; padding: 6px; border-radius: 12px; cursor: pointer;
+  border: 2px solid var(--sc-c, #f7cf5f);
+  background: linear-gradient(180deg, #1b2852, #0d142c);
+  color: #fff; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  transition: transform .12s;
+}
+.btl-setup-card:active { transform: scale(0.95); }
+.btl-setup-art { position: relative; width: 100%; aspect-ratio: 4/3; border-radius: 8px; overflow: hidden; background: #070a15; display: block; }
+.btl-setup-art > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.btl-setup-hp { font-size: 10px; font-weight: 900; color: #fecaca; }
+.btl-setup-name { font-size: 11.5px; font-weight: 900; color: #fff8dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.btl-setup-el { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: #cbd5e1; font-weight: 700; }
+
+/* coin toss first/second banner */
+.btl-toss-panel {
+  width: min(300px, 100%); border-radius: 20px; padding: 22px 16px; text-align: center;
+  background: linear-gradient(160deg, #18234a 0%, #0b1024 100%);
+  border: 2px solid #f7cf5f; box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+}
+.btl-toss-coin {
+  width: 86px; height: 86px; margin: 0 auto 12px; border-radius: 50%;
+  background: url('assets/coin.jpg') center/cover no-repeat;
+  border: 3px solid #ffe488; box-shadow: 0 0 24px rgba(255, 216, 102, 0.55);
+  animation: btlTossSpin 0.9s cubic-bezier(.22,1,.36,1) 1;
+}
+@keyframes btlTossSpin { 0% { transform: scale(.55) rotateY(0deg); } 50% { transform: scale(1.12) rotateY(540deg); } 100% { transform: scale(1) rotateY(720deg); } }
+.btl-toss-result { font-family: 'Do Hyeon', 'Pretendard', sans-serif; font-size: 32px; letter-spacing: .04em; margin-bottom: 4px; }
+.btl-toss-result.is-first { color: #fde047; }
+.btl-toss-result.is-second { color: #7dd3fc; }
+.btl-toss-sub { font-size: 12px; font-weight: 700; color: #dbeafe; line-height: 1.4; }
 `;
 
   function injectStyle() {
