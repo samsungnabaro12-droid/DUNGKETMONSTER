@@ -141,6 +141,11 @@
 
   function stageOf(card) {
     if (!card) return 0;
+    if (card.stageDisplay) {
+      var sd = String(card.stageDisplay);
+      var m = sd.match(/(\d+)\s*진화/);
+      if (m) return parseInt(m[1], 10) || 1;
+    }
     if (card.evolvesFrom) return 1;
     var s = card.stage;
     if (typeof s === 'number') return s;
@@ -824,7 +829,7 @@
       player: { deck: [], hand: [], active: null, bench: [], points: 0, discard: [], energyType: pEnergy, nextEnergy: pEnergy, energyOrb: 0 },
       aiSide: { deck: [], hand: [], active: null, bench: [], points: 0, discard: [], energyType: aEnergy, nextEnergy: aEnergy, energyOrb: 0 },
       log: [],
-      flags: { energyUsed: false, supporterUsed: false, attacked: false, energyLocked: false, attackLocked: false },
+      flags: { energyUsed: false, supporterUsed: false, evolvedThisTurn: false, attacked: false, energyLocked: false, attackLocked: false },
       koCount: { player: 0, ai: 0 },          // 기절 카운터 (player = 내가 기절시킨 수)
       energyBoosts: 0,                          // 에너지 부스트 발동 횟수
       stats: { dmgByCard: {}, totalDmg: 0, hits: 0, bestHit: 0, bestHitName: '' }
@@ -869,7 +874,7 @@
     // 포켓몬 TCG Pocket 선공 규칙: 선공의 첫 턴에는 에너지 존 부착과 공격이 불가능하다.
     // 후공(상대)의 첫 턴은 제한 없이 에너지 부착·공격이 가능하므로 AI 흐름은 그대로 동작한다.
     var firstTurnLocked = (side === b.goingFirst && b.turnNo === 1);
-    b.flags = { energyUsed: false, supporterUsed: false, attacked: false, energyLocked: firstTurnLocked, attackLocked: firstTurnLocked };
+    b.flags = { energyUsed: false, supporterUsed: false, evolvedThisTurn: false, attacked: false, energyLocked: firstTurnLocked, attackLocked: firstTurnLocked };
     b.aiTried = {};
     b.lastGain = null;
     b.busy = false;
@@ -965,14 +970,14 @@
     var ef = stageCard && stageCard.evolvesFrom;
     if (!ef) return null;
     var b = S.B;
+    if (b && b.flags && b.flags.evolvedThisTurn) return null; // 한 턴에 한 번만 진화 가능
     var cands = [];
     if (side.active) cands.push(side.active);
     for (var i = 0; i < side.bench.length; i++) cands.push(side.bench[i]);
     for (var j = 0; j < cands.length; j++) {
       var m = cands[j];
-      if (stageOf(m.card) !== 0) continue;
       if (!(m.card.id === ef || m.card.name === ef)) continue;
-      if (m.enteredTurn >= b.turnNo) continue; // played this turn -> cannot evolve yet
+      if (m.enteredTurn >= b.turnNo) continue; // 이번 턴에 냈거나 진화한 몬스터는 진화 불가
       return m;
     }
     return null;
@@ -986,7 +991,6 @@
     for (var i = 0; i < side.bench.length; i++) cands.push(side.bench[i]);
     for (var j = 0; j < cands.length; j++) {
       var m = cands[j];
-      if (stageOf(m.card) !== 0) continue;
       if (!(m.card.id === ef || m.card.name === ef)) continue;
       if (m.enteredTurn >= b.turnNo) return true;
     }
@@ -1006,6 +1010,8 @@
     targetInst.maxHp = Math.max(1, num(st.hp, 10));
     targetInst.attacks = st.attacks || [];
     targetInst.evolved = true;
+    targetInst.enteredTurn = b.turnNo;
+    if (b.flags) b.flags.evolvedThisTurn = true;
     if (targetInst.maxHp - targetInst.damage < 1) targetInst.damage = targetInst.maxHp - 1;
     addLog(b, ' 진화! ' + (actor === 'ai' ? '상대 ' : '') + oldCard.name + ' → ' + newCard.name);
     audio('evolve');
@@ -1155,10 +1161,15 @@
         paint();
         return;
       }
-      // stage 1 -> evolve
+      // stage 1+ -> evolve (화폐둥 다단 진화 포함 · 1턴 1회 제한)
+      if (b.flags && b.flags.evolvedThisTurn) {
+        toast('한 턴에 한 번만 진화할 수 있어요!');
+        audio('tap');
+        return;
+      }
       var tgt = findEvolveTarget(p, card);
       if (!tgt) {
-        toast(hasMatchingBasicJustPlayed(p, card) ? '방금 낸 몬스터는 이번 턴에 진화할 수 없어요!' : '진화할 기본 몬스터가 없어요');
+        toast(hasMatchingBasicJustPlayed(p, card) ? '방금 낸 몬스터는 이번 턴에 진화할 수 없어요!' : '진화할 이전 단계 몬스터가 필드에 없어요');
         audio('tap');
         return;
       }
@@ -1764,12 +1775,14 @@
       }
     }
 
-    // 2) evolve
-    for (var e = 0; e < A.hand.length; e++) {
-      var hInst = A.hand[e];
-      if (isMonsterCard(hInst.card) && stageOf(hInst.card) === 1) {
-        var tgt = findEvolveTarget(A, hInst.card);
-        if (tgt) { doEvolve('ai', tgt, hInst, e); return aiContinue(560); }
+    // 2) evolve (다단 진화 포함 · 1턴 1회)
+    if (!(b.flags && b.flags.evolvedThisTurn)) {
+      for (var e = 0; e < A.hand.length; e++) {
+        var hInst = A.hand[e];
+        if (isMonsterCard(hInst.card) && stageOf(hInst.card) >= 1) {
+          var tgt = findEvolveTarget(A, hInst.card);
+          if (tgt) { doEvolve('ai', tgt, hInst, e); return aiContinue(560); }
+        }
       }
     }
 
@@ -4388,10 +4401,11 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
   font-family: 'Pretendard', sans-serif; font-size: 10.5px; font-weight: 800; color: #fde68a; line-height: 1.2;
 }
 
-/* opening setup basic monster picker */
-.btl-setup-overlay, .btl-toss-overlay {
+/* opening setup basic monster picker & modal overlay */
+.btl-overlay, .btl-setup-overlay, .btl-toss-overlay {
+  position: fixed !important; inset: 0 !important; z-index: 9999 !important;
   display: flex; align-items: center; justify-content: center; padding: 16px;
-  background: rgba(5, 8, 20, 0.78); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+  background: rgba(5, 8, 20, 0.82); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
 }
 .btl-setup-panel {
   width: min(350px, 100%); max-height: 82vh; overflow-y: auto;
