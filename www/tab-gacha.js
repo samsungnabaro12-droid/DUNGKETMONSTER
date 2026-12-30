@@ -189,7 +189,7 @@
 
   /* ----- 등급 확률/카드 픽 거울 (state.js openPack 내부 Math.random 호출 순서와 동일) ----- */
   function rarityOrderList(rar) {
-    var order = ['C', 'R', 'SR', 'UR'];
+    var order = ['C', 'R', 'SR', 'UR', 'CROWN'];
     Object.keys(rar || {}).forEach(function (k) {
       if (order.indexOf(k) === -1) order.push(k);
     });
@@ -256,6 +256,11 @@
 
     function matchesPack(card) {
       if (!card) return false;
+      // 골드 크라운 초희귀: 환상의 조화는 5종 전부, 테마 팩은 전용 1종만!
+      if (card.rarity === 'CROWN' || card.isCrown) {
+        if (!packType || packType === 'allstar') return true;
+        return card.crownPack === packType;
+      }
       var kind = String(card.kind || 'monster');
       if (kind === 'item' || kind === 'supporter') return true;
       return els.indexOf(String(card.element || '')) !== -1;
@@ -1469,7 +1474,7 @@
   function ratesHTML() {
     var c = cfg();
     var rar = c.RARITIES || {};
-    var order = ['C', 'R', 'SR', 'UR'];
+    var order = ['C', 'R', 'SR', 'UR', 'CROWN'];
     Object.keys(rar).forEach(function (k) {
       if (order.indexOf(k) === -1) order.push(k);
     });
@@ -1482,7 +1487,9 @@
       var info = rar[k] || {};
       var w = num(info.packWeight, 0);
       var pct = (w / totalW) * 100;
-      var pctText = (Math.abs(pct - Math.round(pct)) < 0.05 ? String(Math.round(pct)) : pct.toFixed(1)) + '%';
+      var pctText = (pct > 0 && pct < 0.1
+        ? pct.toFixed(2)
+        : (Math.abs(pct - Math.round(pct)) < 0.05 ? String(Math.round(pct)) : pct.toFixed(1))) + '%';
       var col = rarityColor(k) || info.color;
       rows += (
         '<div class="gacha-rate-row">' +
