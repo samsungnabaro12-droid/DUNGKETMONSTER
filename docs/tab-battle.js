@@ -3754,7 +3754,8 @@ html:has(.btl-screen) .topbar #ep-save-btn,
 html:has(.btl-screen) .topbar #ep-pvp-btn,
 html:has(.btl-screen) .topbar #btn-updates,
 html:has(.btl-screen) .topbar #btn-missions,
-html:has(.btl-screen) .topbar #dka-topbar-btn { display: none !important; }
+html:has(.btl-screen) .topbar #dka-topbar-btn,
+html:has(.btl-screen) #ep-feat-bar { display: none !important; }
 html:has(.btl-screen) .topbar-inner { flex-wrap: nowrap !important; padding: 6px 10px !important; gap: 6px !important; }
 html:has(.btl-screen) .main[data-tab="battle"] { padding: 6px 10px 8px !important; }
 html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
@@ -3777,7 +3778,9 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
     #0b1428;
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   overflow: hidden;
-  max-width: 100%;
+  max-width: 560px;
+  margin-left: auto;
+  margin-right: auto;
 }
 @media (min-width: 480px) and (min-height: 761px) {
   .btl-screen.btl-pocket { --active-h: 180px; --bench-h: 68px; --hand-h: 88px; }
