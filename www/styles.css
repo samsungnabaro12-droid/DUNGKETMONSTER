@@ -2611,8 +2611,8 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
 }
 .ep-lobby-res {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
   margin-top: 7px;
 }
 .ep-lobby-res-pill {
@@ -2633,6 +2633,8 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
 .ep-lobby-res-pill.is-coin strong { color: #fde68a; }
 .ep-lobby-res-pill.is-ticket strong { color: #bae6fd; }
 .ep-lobby-res-pill.is-dust strong { color: #d8b4fe; }
+.ep-lobby-res-pill.is-kadoong strong { color: #5eead4; }
+.ep-lobby-res-pill.is-kadoong { border-color: rgba(94, 234, 212, 0.34); }
 .ep-lobby-spacer {
   position: relative;
   z-index: 2;
@@ -2724,8 +2726,12 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
 }
 .ep-lobby-sub-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.ep-lobby-sub.is-shop {
+  border-color: rgba(255, 214, 102, 0.65);
+  color: #ffe699;
 }
 .ep-lobby-sub {
   height: 54px;

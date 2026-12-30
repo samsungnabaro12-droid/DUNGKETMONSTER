@@ -679,6 +679,18 @@
     return { ok: true, reason: null, currency: getCurrency() };
   }
 
+  function addCard(cardId, qty) {
+    ensureInit();
+    var card = getCardById(cardId);
+    if (!card) return fail('존재하지 않는 카드입니다.');
+    var n = Math.max(1, Math.floor(num(qty, 1)));
+    var prev = state.collection[cardId] || 0;
+    state.collection[cardId] = prev + n;
+    save(['collection']);
+    notify('collection');
+    return { ok: true, reason: null, cardId: cardId, count: state.collection[cardId] };
+  }
+
   /* --------------------------------------------------------------------------
    * 강화 (레벨 1 → MAX_LEVEL)
    *   레벨업 비용 표 (dust=가루, coins=코인)
@@ -1336,6 +1348,7 @@
     getCurrency: getCurrency,
     addCurrency: addCurrency,
     spendCurrency: spendCurrency,
+    addCard: addCard,
 
     getPity: getPity,
     openPack: openPack,
