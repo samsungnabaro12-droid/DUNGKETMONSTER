@@ -177,7 +177,8 @@
       '.dkf-mine-body{font-size:12px;color:#cbd5e1;white-space:pre-wrap;line-height:1.4;}',
       '.dkf-empty{text-align:center;padding:22px 10px;color:#94a3b8;font-size:12.5px;line-height:1.5;}',
       '.dkf-topbar-btn{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 10px;border-radius:999px;border:1.5px solid rgba(255,226,133,.48);background:linear-gradient(180deg,#233354,#111a30);color:#ffeab0;font-family:"Do Hyeon","Pretendard",sans-serif;font-size:12px;cursor:pointer;white-space:nowrap;}',
-      '.dkf-lobby-btn{align-self:center;min-width:176px;height:36px;padding:0 18px;border-radius:999px;border:1.5px solid rgba(255,226,133,.52);background:linear-gradient(180deg,rgba(28,41,70,.92),rgba(13,20,38,.94));color:#ffeab0;font-family:"Do Hyeon","Pretendard",sans-serif;font-size:13px;letter-spacing:.02em;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.38);}'
+      '.ep-lobby-bottom-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:2px;}',
+      '.dkf-lobby-btn{width:100%;min-width:0;height:38px;padding:0 10px;border-radius:999px;border:1.5px solid rgba(255,226,133,.52);background:linear-gradient(180deg,rgba(28,41,70,.92),rgba(13,20,38,.94));color:#ffeab0;font-family:"Do Hyeon","Pretendard",sans-serif;font-size:13px;letter-spacing:.02em;white-space:nowrap;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.38);order:1;}'
     ].join('\n');
     var st = document.createElement('style');
     st.id = STYLE_ID;
@@ -383,13 +384,19 @@
     // 1) 로비 하단 버튼
     var controls = document.querySelector('#ep-lobby .ep-lobby-controls');
     if (controls && !document.getElementById('dkf-lobby-btn')) {
+      var row = controls.querySelector('.ep-lobby-bottom-row');
+      if (!row) {
+        row = document.createElement('div');
+        row.className = 'ep-lobby-bottom-row';
+        controls.appendChild(row);
+      }
       var lb = document.createElement('button');
       lb.id = 'dkf-lobby-btn';
       lb.type = 'button';
       lb.className = 'dkf-lobby-btn';
-      lb.textContent = '버그 신고 · 아이디어 제안';
+      lb.textContent = '버그 신고 · 제안';
       lb.addEventListener('click', function () { safePlay('tap'); openModal('bug'); });
-      controls.appendChild(lb);
+      row.appendChild(lb);
     }
     // 2) 상단 헤더 버튼
     var actions = document.querySelector('#topbar .topbar-actions');

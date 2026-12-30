@@ -101,8 +101,8 @@
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
     var css = [
-      '.dks-lobby-wrap{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:-2px;}',
-      '.dks-lobby-btn{height:28px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,212,128,.45);background:rgba(15,23,42,.78);color:#fcd34d;font-family:"Do Hyeon","Pretendard",sans-serif;font-size:11.5px;letter-spacing:.02em;cursor:pointer;opacity:.92;}',
+      '.ep-lobby-bottom-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:2px;}',
+      '.dks-lobby-btn{width:100%;min-width:0;height:38px;padding:0 10px;border-radius:999px;border:1.5px solid rgba(255,226,133,.52);background:linear-gradient(180deg,rgba(28,41,70,.92),rgba(13,20,38,.94));color:#ffeab0;font-family:"Do Hyeon","Pretendard",sans-serif;font-size:13px;letter-spacing:.02em;white-space:nowrap;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.38);order:2;}',
       '.dks-lobby-btn:active{transform:scale(.95);}',
       '.dks-backdrop{position:fixed;inset:0;z-index:2680;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(4,8,18,.82);}',
       '.dks-backdrop[hidden]{display:none !important;}',
@@ -284,20 +284,23 @@
     injectStyles();
     var controls = document.querySelector('#ep-lobby .ep-lobby-controls');
     if (!controls || document.getElementById('dks-lobby-btn')) return;
-    var wrap = document.createElement('div');
-    wrap.className = 'dks-lobby-wrap';
+    var row = controls.querySelector('.ep-lobby-bottom-row');
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'ep-lobby-bottom-row';
+      controls.appendChild(row);
+    }
     var btn = document.createElement('button');
     btn.id = 'dks-lobby-btn';
     btn.type = 'button';
     btn.className = 'dks-lobby-btn';
     btn.textContent = '고문기구';
-    btn.title = '개그용 찰싹 클리커 (+5 코인)';
+    btn.title = '개그용 찰싹 클리커 (+5 코인 · 쿨타임 5초)';
     btn.addEventListener('click', function () {
       try { if (window.GameAudio && window.GameAudio.play) window.GameAudio.play('tap'); } catch (e) {}
       openModal();
     });
-    wrap.appendChild(btn);
-    controls.appendChild(wrap);
+    row.appendChild(btn);
   }
 
   loadStats();
