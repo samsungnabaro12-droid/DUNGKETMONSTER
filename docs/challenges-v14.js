@@ -744,7 +744,7 @@
       '</div>' +
       '<div class="missions-list">' + listHTML + '</div>' +
       moreHTML +
-      '<div class="missions-foot">총 <b>' + totalCount + '개</b>의 도전과제 (일일 5 + 영구 ' + DEFS.length + ')가 등록되어 있어요!</div>';
+      '<div class="missions-foot">총 <b>' + totalCount + '개</b>의 도전과제 (일일 ' + (totalCount - DEFS.length) + ' + 영구 ' + DEFS.length + ')가 등록되어 있어요!</div>';
 
     bindOnce(body);
   }
