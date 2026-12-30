@@ -1761,6 +1761,30 @@ h1, h2, h3, .brand-name, .btn-primary, .gacha-btn, .battle-start-btn, .nav-label
 main.main {
   padding-top: 10px !important;
 }
+/* ── v1.6 상단 바 메뉴 접기/펼치기 (로비 버튼 항상 고정) ── */
+#btn-lobby {
+  order: 0 !important;
+}
+#dk-topbar-toggle {
+  order: 1 !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  border: 1.5px solid rgba(255, 214, 102, 0.58) !important;
+  background: linear-gradient(180deg, rgba(35, 51, 84, 0.96), rgba(17, 26, 48, 0.96)) !important;
+  color: #ffe699 !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  flex: 0 0 auto !important;
+}
+.topbar-actions > :not(#btn-lobby):not(#dk-topbar-toggle) {
+  order: 2;
+}
+#topbar.is-actions-collapsed .topbar-actions > :not(#btn-lobby):not(#dk-topbar-toggle) {
+  display: none !important;
+}
 .topbar-actions .top-btn, .pvp-fab, .ep-save-fab {
   height: 32px !important;
   padding: 0 9px !important;

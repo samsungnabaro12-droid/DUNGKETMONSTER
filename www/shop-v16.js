@@ -508,8 +508,51 @@
     obs.observe(main, { childList: true });
   }
 
+  function setupTopbarToggle() {
+    var topbar = document.getElementById('topbar');
+    var actions = topbar && topbar.querySelector('.topbar-actions');
+    var lobbyBtn = document.getElementById('btn-lobby');
+    if (!topbar || !actions) return;
+
+    var TOGGLE_KEY = 'dk_topbar_collapsed_v1';
+    function isCollapsed() {
+      try {
+        var v = localStorage.getItem(TOGGLE_KEY);
+        return v === null ? true : v === '1';
+      } catch (e) {
+        return true;
+      }
+    }
+    function apply(collapsed) {
+      topbar.classList.toggle('is-actions-collapsed', collapsed);
+      var btn = document.getElementById('dk-topbar-toggle');
+      if (btn) {
+        btn.textContent = collapsed ? '메뉴 ▾' : '접기 ▴';
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        btn.setAttribute('title', collapsed ? '업데이트·도전과제 등 메뉴 펼치기' : '메뉴 접기 (로비 버튼 유지)');
+      }
+    }
+
+    if (!document.getElementById('dk-topbar-toggle')) {
+      var btn = document.createElement('button');
+      btn.id = 'dk-topbar-toggle';
+      btn.type = 'button';
+      btn.className = 'top-btn';
+      btn.addEventListener('click', function () {
+        safePlay('tap');
+        var next = !topbar.classList.contains('is-actions-collapsed');
+        try { localStorage.setItem(TOGGLE_KEY, next ? '1' : '0'); } catch (e) {}
+        apply(next);
+      });
+      if (lobbyBtn && lobbyBtn.nextSibling) actions.insertBefore(btn, lobbyBtn.nextSibling);
+      else actions.appendChild(btn);
+    }
+    apply(isCollapsed());
+  }
+
   function init() {
     injectStyles();
+    setupTopbarToggle();
     syncLobbyKadoong();
     mountGachaBanner();
     watchMainForGacha();
