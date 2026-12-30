@@ -2352,8 +2352,7 @@
   /* ============================ 이벤트 위임 ============================ */
   function isActiveRoot() {
     if (!rootEl) return false;
-    var first = rootEl.firstElementChild;
-    return !!(first && first.classList && first.classList.contains('gacha-wrap'));
+    return !!rootEl.querySelector('.gacha-wrap');
   }
 
   function onClick(e) {

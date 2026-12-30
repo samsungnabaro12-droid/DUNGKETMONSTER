@@ -108,15 +108,18 @@
   function mountGachaBanner() {
     var main = document.getElementById('main') || document.querySelector('[role="tabpanel"]');
     if (!main) return;
-    var isGacha = !!(main.querySelector('[aria-label="팩 종류"], [aria-label="팩 종류 선택"], .gacha-stage, .pack-carousel'));
+    var gachaWrap = main.querySelector('.gacha-wrap');
     var existing = document.getElementById('dks-gacha-kadoong-bar');
-    if (!isGacha) {
+    if (!gachaWrap) {
       if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
       return;
     }
-    if (existing) {
+    if (existing && existing.parentNode === gachaWrap) {
       syncLobbyKadoong();
       return;
+    }
+    if (existing && existing.parentNode) {
+      existing.parentNode.removeChild(existing);
     }
     var bar = document.createElement('div');
     bar.id = 'dks-gacha-kadoong-bar';
@@ -132,7 +135,7 @@
       '</div>',
       '<button type="button" class="dks-gacha-shop-btn" data-lobby-open-shop>상점</button>'
     ].join('\n');
-    main.insertBefore(bar, main.firstChild);
+    gachaWrap.insertBefore(bar, gachaWrap.firstChild);
   }
 
   function syncModalCurrency() {
