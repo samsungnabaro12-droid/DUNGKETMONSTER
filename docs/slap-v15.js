@@ -31,8 +31,11 @@
     totalCoins: 0,
     side: 1, // 1=오른쪽에서, -1=왼쪽에서
     lastTap: 0,
-    quote: '얼굴을 탭하면 찰싹! 할 때마다 +5 코인!'
+    cooldownUntil: 0,
+    cooldownTimer: null,
+    quote: '얼굴을 탭하면 찰싹! 할 때마다 +5 코인! (쿨타임 5초)'
   };
+  var COOLDOWN_MS = 5000;
 
   function loadStats() {
     try {
@@ -128,6 +131,8 @@
       '.dks-coin-pop{position:absolute;left:50%;top:6%;font-family:"Do Hyeon","Pretendard",sans-serif;font-size:18px;color:#86efac;text-shadow:0 2px 0 #14532d;pointer-events:none;z-index:6;animation:dksCoin .68s ease-out forwards;}',
       '@keyframes dksPop{0%{opacity:0;transform:translate(-50%,10px) scale(.6)}25%{opacity:1;transform:translate(-50%,-8px) scale(1.25)}100%{opacity:0;transform:translate(-50%,-28px) scale(1)}}',
       '@keyframes dksCoin{0%{opacity:0;transform:translate(-50%,8px)}25%{opacity:1;transform:translate(-50%,-6px)}100%{opacity:0;transform:translate(-50%,-36px)}}',
+      '.dks-face-btn.is-cooling{opacity:.58;filter:grayscale(.35);cursor:not-allowed;}',
+      '.dks-cool{margin:-4px 0 8px;min-height:18px;font-size:12px;font-weight:800;color:#7dd3fc;}',
       '.dks-quote{min-height:22px;margin:0 0 10px;font-size:13px;font-weight:700;color:#fde68a;}',
       '.dks-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;}',
       '.dks-stat{padding:7px 4px;border-radius:11px;border:1px solid rgba(148,163,184,.25);background:rgba(10,16,32,.72);}',
@@ -166,6 +171,7 @@
           '<span class="dks-hand" id="dks-hand" aria-hidden="true">👋</span>' +
         '</div>' +
         '<p class="dks-quote" id="dks-quote">' + ST.quote + '</p>' +
+        '<p class="dks-cool" id="dks-cool"></p>' +
         '<div class="dks-stats">' +
           '<div class="dks-stat"><small>연속 콤보</small><b id="dks-combo">0</b></div>' +
           '<div class="dks-stat"><small>누적 탭</small><b id="dks-hits">0</b></div>' +
@@ -190,9 +196,38 @@
     if (q) q.textContent = ST.quote;
   }
 
+  function syncCooldownUI() {
+    var face = document.getElementById('dks-face-btn');
+    var cool = document.getElementById('dks-cool');
+    var rem = Math.max(0, ST.cooldownUntil - Date.now());
+    if (rem > 0) {
+      if (face) face.classList.add('is-cooling');
+      if (cool) cool.textContent = '쿨타임 ' + (rem / 1000).toFixed(1) + '초 남음';
+    } else {
+      if (face) face.classList.remove('is-cooling');
+      if (cool) cool.textContent = '지금 탭 가능! (+5 코인)';
+      if (ST.cooldownTimer) {
+        clearInterval(ST.cooldownTimer);
+        ST.cooldownTimer = null;
+      }
+    }
+  }
+
+  function startCooldown() {
+    ST.cooldownUntil = Date.now() + COOLDOWN_MS;
+    if (ST.cooldownTimer) clearInterval(ST.cooldownTimer);
+    syncCooldownUI();
+    ST.cooldownTimer = setInterval(syncCooldownUI, 100);
+  }
+
   function handleSlap() {
     var now = Date.now();
-    if (now - ST.lastTap < 1600) ST.combo++;
+    if (now < ST.cooldownUntil) {
+      syncCooldownUI();
+      return;
+    }
+    startCooldown();
+    if (now - ST.lastTap < 8000) ST.combo++;
     else ST.combo = 1;
     ST.lastTap = now;
     ST.totalHits++;
@@ -236,6 +271,7 @@
     loadStats();
     var m = ensureModal();
     updateStatsDom();
+    syncCooldownUI();
     m.hidden = false;
   }
 
