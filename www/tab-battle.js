@@ -774,10 +774,12 @@
       busy: false,
       over: false,
       aiTried: {},
-      player: { deck: [], hand: [], active: null, bench: [], points: 0, discard: [], energyType: pEnergy, energyOrb: 0 },
-      aiSide: { deck: [], hand: [], active: null, bench: [], points: 0, discard: [], energyType: aEnergy, energyOrb: 0 },
+      goingFirst: 'player',   // 플레이어가 항상 선공 (Pocket 룰: 선공 1턴은 에너지 부착·공격 불가)
+      lastGain: null,         // { side, from, to } — 방금 켜진 포인트 구슬 연출(1회성)
+      player: { deck: [], hand: [], active: null, bench: [], points: 0, discard: [], energyType: pEnergy, nextEnergy: pEnergy, energyOrb: 0 },
+      aiSide: { deck: [], hand: [], active: null, bench: [], points: 0, discard: [], energyType: aEnergy, nextEnergy: aEnergy, energyOrb: 0 },
       log: [],
-      flags: { energyUsed: false, supporterUsed: false, attacked: false },
+      flags: { energyUsed: false, supporterUsed: false, attacked: false, energyLocked: false, attackLocked: false },
       koCount: { player: 0, ai: 0 },          // 기절 카운터 (player = 내가 기절시킨 수)
       energyBoosts: 0,                          // 에너지 부스트 발동 횟수
       stats: { dmgByCard: {}, totalDmg: 0, hits: 0, bestHit: 0, bestHitName: '' }
@@ -814,8 +816,12 @@
     b.turn = side;
     b.turnNo++;
     if (side === 'player') b.playerTurnCount++; else b.aiTurnCount++;
-    b.flags = { energyUsed: false, supporterUsed: false, attacked: false };
+    // 포켓몬 TCG Pocket 선공 규칙: 선공의 첫 턴에는 에너지 존 부착과 공격이 불가능하다.
+    // 후공(상대)의 첫 턴은 제한 없이 에너지 부착·공격이 가능하므로 AI 흐름은 그대로 동작한다.
+    var firstTurnLocked = (side === b.goingFirst && b.turnNo === 1);
+    b.flags = { energyUsed: false, supporterUsed: false, attacked: false, energyLocked: firstTurnLocked, attackLocked: firstTurnLocked };
     b.aiTried = {};
+    b.lastGain = null;
     b.busy = false;
     S.sheet = null;
     S.armedEnergy = false;
@@ -827,11 +833,14 @@
     clearNextBonuses(b.player);
     clearNextBonuses(b.aiSide);
     var drawn = drawCards(side, 1, false);
-    sd.energyOrb = 1;
+    // Energy Zone: the NEXT preview orb is wired to side.nextEnergy (this deck's energy type)
+    sd.nextEnergy = sd.energyType;
+    sd.energyOrb = firstTurnLocked ? 0 : 1;
 
     if (side === 'player') {
       addLog(b, ' 내 턴 시작! (턴 ' + b.turnNo + ')');
       if (drawn) addLog(b, '카드 1장 드로우');
+      if (firstTurnLocked) addLog(b, ' 선공 1턴 규칙: 에너지 부착·공격 제한');
       paint();
     } else {
       addLog(b, ' 상대 턴 시작!');
@@ -868,6 +877,12 @@
     if (!b || b.over || !inst) return;
     var p = b.player;
     if (b.turn !== 'player' || b.busy) return;
+    if (b.flags.energyLocked) {
+      toast('선공 1턴에는 에너지를 부착할 수 없어요!');
+      S.armedEnergy = false;
+      paint();
+      return;
+    }
     if (p.energyOrb <= 0 || b.flags.energyUsed) {
       toast('이번 턴에는 이미 에너지를 부착했어요');
       S.armedEnergy = false;
@@ -966,6 +981,7 @@
     var b = S.B;
     if (!b || b.over || b.busy || b.turn !== 'player' || S.pending) return;
     var p = b.player;
+    if (b.flags.energyLocked) { toast('선공 1턴에는 에너지를 부착할 수 없어요!'); return; }
     if (p.energyOrb <= 0 || b.flags.energyUsed) { toast('이번 턴 에너지는 이미 사용했어요'); return; }
     S.armedEnergy = !S.armedEnergy;
     S.sheet = null;
@@ -1112,7 +1128,7 @@
     if (!b || b.over || b.busy || b.turn !== 'player') return;
     var p = b.player;
     if (!p.active) return;
-    if (b.playerTurnCount <= 1) { toast('첫 번째 턴에는 공격할 수 없어요!'); return; }
+    if (b.flags.attackLocked) { toast('선공 1턴에는 공격할 수 없어요!'); return; }
     var atk = instAttacks(p.active)[idx];
     if (!atk) return;
     var cost = attackCost(atk);
@@ -1557,8 +1573,8 @@
       victimSide.active = null;
       victimSide.discard.push(victim);
       if (!b.koCount) b.koCount = { player: 0, ai: 0 };
-      if (attackerIsPlayer) { b.player.points += pts; b.koCount.player = num(b.koCount.player, 0) + 1; }
-      else { b.aiSide.points += pts; b.koCount.ai = num(b.koCount.ai, 0) + 1; }
+      if (attackerIsPlayer) { b.player.points += pts; b.koCount.player = num(b.koCount.player, 0) + 1; b.lastGain = { side: 'player', from: curPts, to: Math.min(WIN_POINTS, curPts + pts) }; }
+      else { b.aiSide.points += pts; b.koCount.ai = num(b.koCount.ai, 0) + 1; b.lastGain = { side: 'ai', from: curPts, to: Math.min(WIN_POINTS, curPts + pts) }; }
 
       if (b.player.points >= WIN_POINTS) { endBattle(true, isEx ? 'EX 기절 +2포인트 · 3포인트 달성!' : '3포인트 달성!'); return; }
       if (b.aiSide.points >= WIN_POINTS) { endBattle(false, '상대 3포인트 달성...'); return; }
@@ -1911,7 +1927,8 @@
       '<details class="btl-rules">' +
         '<summary> 룰 요약 보기</summary>' +
         '<ul>' +
-          '<li>E 매 턴 에너지가 1개 생성돼요. 에너지 구슬을 탭한 뒤 몬스터를 탭해 부착하세요 (끌어다 놓아도 돼요!).</li>' +
+          '<li>E 매 턴 에너지가 1개 생성돼요. 에너지 구슬을 탭한 뒤 몬스터를 탭해 부착하세요 (끌어다 놓아도 돼요!). 오른쪽 <b>NEXT</b> 구슬은 다음 턴 에너지 미리보기예요.</li>' +
+          '<li>⚔ 선공 플레이어의 첫 턴(T1)에는 에너지 부착·공격이 제한돼요. (실전 Pocket 룰 · 2턴부터 부착·공격 가능)</li>' +
           '<li>🃏 손패의 기본 몬스터를 탭해 벤치(최대 3마리)에 배치하세요.</li>' +
           '<li> 같은 기본 몬스터가 필드에 있으면 1진화 몬스터로 진화! (방금 낸 몬스터는 불가)</li>' +
           '<li> 아이템은 자유롭게, 서포터는 한 턴에 1장까지만 사용할 수 있어요.</li>' +
@@ -1929,10 +1946,17 @@
   /* ======================================================================
    *  Rendering — battle
    * ====================================================================== */
-  function pipsHTML(points) {
-    var out = '<span class="btl-piprow">';
-    for (var i = 0; i < WIN_POINTS; i++) out += '<i class="btl-pip' + (i < points ? ' is-on' : '') + '"></i>';
-    out += '</span><span class="btl-pts' + (points > 0 ? ' is-scored' : '') + '">' + Math.min(points, WIN_POINTS) + '/' + WIN_POINTS + '점</span>';
+  /* 3-point jewel gems: vertical sockets on the left rail. EX KO adds 2 points → 2 gems light up. */
+  function pipsHTML(points, who) {
+    var b = S.B;
+    var lg = b && b.lastGain && b.lastGain.side === who ? b.lastGain : null;
+    var out = '<span class="btl-gems btl-gems--' + (who === 'ai' ? 'ai' : 'player') + '" aria-hidden="true">';
+    for (var i = 0; i < WIN_POINTS; i++) {
+      var on = i < points;
+      var nw = on && lg && i >= lg.from && i < lg.to;
+      out += '<i class="btl-gem' + (on ? ' is-on' : '') + (nw ? ' is-new' : '') + '"></i>';
+    }
+    out += '</span><span class="btl-pts' + (points > 0 ? ' is-scored' : '') + '">' + Math.min(points, WIN_POINTS) + '/' + WIN_POINTS + '</span>';
     return out;
   }
 
@@ -2004,13 +2028,28 @@
     return out;
   }
 
-  /* ---- 트래시(묘지) 배지 / 목록 ---- */
+  /* ---- 트래시(묘지) 더미 / 목록 ---- */
   function trashBadgeHTML(sideKey) {
     var b = S.B;
     if (!b) return '';
     var side = sideKey === 'player' ? b.player : b.aiSide;
     var n = side && Array.isArray(side.discard) ? side.discard.length : 0;
-    return '<button type="button" class="btl-trashbadge' + (S.trashSide === sideKey ? ' is-open' : '') + '" data-act="trash-open" data-side="' + sideKey + '" aria-label="' + (sideKey === 'player' ? '내' : '상대') + ' 트래시 ' + n + '장 보기">' + TRASH_SVG + '트래시 <b>' + n + '</b></button>';
+    return '<button type="button" class="btl-trashpile' + (S.trashSide === sideKey ? ' is-open' : '') + (n ? '' : ' is-empty') + '" data-act="trash-open" data-side="' + sideKey + '" aria-label="' + (sideKey === 'player' ? '내' : '상대') + ' 트래시 ' + n + '장 보기" title="트래시 ' + n + '장 · 탭해서 보기">' +
+      '<span class="btl-trashpile-ico" aria-hidden="true">' + TRASH_SVG + '</span>' +
+      '<b class="btl-trashpile-num">' + n + '</b>' +
+      '</button>';
+  }
+
+  /* 3D layered card-back deck stack with remaining count badge */
+  function deckStackHTML(sideKey) {
+    var b = S.B;
+    if (!b) return '';
+    var side = sideKey === 'player' ? b.player : b.aiSide;
+    var n = side && Array.isArray(side.deck) ? side.deck.length : 0;
+    return '<div class="btl-deckstack' + (n ? '' : ' is-empty') + '" role="img" aria-label="' + (sideKey === 'player' ? '내 덱 ' : '상대 덱 ') + n + '장 남음" title="' + (sideKey === 'player' ? '내 덱 ' : '상대 덱 ') + n + '장">' +
+      '<span class="btl-deckstack-cards" aria-hidden="true"><i class="btl-dc btl-dc--3"></i><i class="btl-dc btl-dc--2"></i><i class="btl-dc btl-dc--1"></i></span>' +
+      '<b class="btl-deckstack-num">' + n + '</b>' +
+      '</div>';
   }
 
   function trashHTML() {
@@ -2106,6 +2145,19 @@
     return out;
   }
 
+  /* 내 필드 몬스터가 지금 바로 공격할 수 있는 상태인지 (골드 펄스 halo 표시용) */
+  function canPlayerActiveAttack(inst) {
+    var b = S.B;
+    if (!b || b.over || b.busy || b.turn !== 'player' || !inst) return false;
+    if (b.flags && b.flags.attackLocked) return false;
+    if (!b.aiSide.active) return false;
+    var atks = instAttacks(inst);
+    for (var i = 0; i < atks.length; i++) {
+      if (inst.energy.length >= attackCost(atks[i])) return true;
+    }
+    return false;
+  }
+
   function tileInner(zone, sideKey, inst, idx) {
     var card = inst.card;
     var hp = hpLeft(inst), max = inst.maxHp;
@@ -2131,9 +2183,10 @@
       if (S.pending && (S.pending.type === 'retreatPick' || S.pending.type === 'switchPick') && zone === 'bench') targetable = true;
     }
     if (targetable) cls.push('btl-targetable');
+    if (zone === 'active' && sideKey === 'player' && canPlayerActiveAttack(inst)) cls.push('btl-canattack');
 
     var weak = weaknessOf(card);
-    var nameHtml = esc(card.name) + (card.isEx ? '<span class="btl-ex">EX</span>' : '');
+    var exTag = card.isEx ? '<span class="btl-ex">EX</span>' : '';
     var badges = energyBadgesHTML(inst, zone === 'bench');
 
     var tileStyle = ' style="--el-rgb:' + elRgb(card.element) + '"';
@@ -2155,21 +2208,26 @@
       return '<button type="button" class="' + cls.join(' ') + '"' + tileStyle + ' data-act="tile" data-side="' + sideKey + '" data-zone="active" data-idx="-1" data-uid="' + inst.uid + '"' +
         (sideKey === 'player' ? ' aria-label="내 몬스터 ' + esc(card.name) + ' HP ' + hp + '/' + max + '"' : ' aria-label="상대 몬스터 ' + esc(card.name) + ' HP ' + hp + '/' + max + '"') + '>' +
         '<span class="btl-mon-art">' + artHTML(card) + '</span>' +
-        '<span class="btl-mon-info">' +
-          '<span class="btl-mon-name">' + nameHtml + '</span>' +
-          '<span class="btl-hpbar"><i class="btl-hpfill ' + hpCls + '" style="width:' + pct + '%"></i><em class="btl-hptxt">' + hp + '/' + max + '</em></span>' +
-          '<span class="btl-mon-meta"><span class="btl-energy">' + badges + '</span>' + (weak ? '<span class="btl-weak">약점 ' + elEmoji(weak) + '</span>' : '') + '</span>' +
-        '</span>' + fxHtml +
+        '<span class="btl-mon-shade" aria-hidden="true"></span>' +
+        '<span class="btl-mon-top">' +
+          '<span class="btl-mon-name">' + esc(card.name) + exTag + '</span>' +
+          '<span class="btl-hpnum" aria-hidden="true"><i>HP</i><b>' + hp + '</b></span>' +
+        '</span>' +
+        (weak ? '<span class="btl-weak">약점 ' + elEmoji(weak) + '</span>' : '') +
+        '<span class="btl-energy">' + badges + '</span>' +
+        '<span class="btl-hpbar"><i class="btl-hpfill ' + hpCls + '" style="width:' + pct + '%"></i><em class="btl-hptxt">' + hp + '/' + max + '</em></span>' +
+        fxHtml +
         '</button>';
     }
     return '<button type="button" class="' + cls.join(' ') + '"' + tileStyle + ' data-act="tile" data-side="' + sideKey + '" data-zone="bench" data-idx="' + idx + '" data-uid="' + inst.uid + '" aria-label="벤치 ' + esc(card.name) + ' HP ' + hp + '/' + max + ' · 보호 필드">' +
-      '<span class="btl-shieldbadge" title="벤치 보호 필드 — 기본 공격 스플래시 피해 면역">' + SHIELD_SVG + '보호</span>' +
       '<span class="btl-mon-art">' + artHTML(card) + '</span>' +
-      '<span class="btl-mon-info">' +
-        '<span class="btl-mon-name">' + nameHtml + '</span>' +
-        '<span class="btl-hpbar"><i class="btl-hpfill ' + hpCls + '" style="width:' + pct + '%"></i></span>' +
-        '<span class="btl-mon-meta"><span class="btl-hptxt btl-hptxt--sm">' + hp + '/' + max + '</span><span class="btl-energy btl-energy--sm">' + badges + '</span></span>' +
-      '</span>' + fxHtml +
+      '<span class="btl-mon-shade" aria-hidden="true"></span>' +
+      '<span class="btl-shieldbadge" title="벤치 보호 필드 — 기본 공격 스플래시 피해 면역" aria-label="벤치 보호 필드">' + SHIELD_SVG + '</span>' +
+      '<span class="btl-hpnum btl-hpnum--mini" aria-hidden="true"><b>' + hp + '</b></span>' +
+      '<span class="btl-mon-name">' + esc(card.name) + exTag + '</span>' +
+      '<span class="btl-energy">' + badges + '</span>' +
+      '<span class="btl-hpbar"><i class="btl-hpfill ' + hpCls + '" style="width:' + pct + '%"></i></span>' +
+      fxHtml +
       '</button>';
   }
 
@@ -2197,18 +2255,29 @@
     var p = S.B.player;
     if (!p.hand.length) return '<div class="btl-hand-empty">손패가 없어요</div>';
     var out = '';
-    for (var i = 0; i < p.hand.length; i++) {
+    var n = p.hand.length;
+    var mid = (n - 1) / 2;
+    // fanned arc: outer cards rotate outward and dip slightly, center cards stand tall
+    var rotStep = mid > 0 ? Math.min(3.4, 12 / mid) : 0;
+    for (var i = 0; i < n; i++) {
       var inst = p.hand[i];
       var card = inst.card;
       var playable = canPlayFromHand(inst);
+      var isMon = isMonsterCard(card);
       var tag;
-      if (isMonsterCard(card)) tag = isBasicCard(card) ? '기본' : '1진화';
+      if (isMon) tag = isBasicCard(card) ? '기본' : '1진화';
       else tag = trainerKind(card) === 'supporter' ? '서포터' : '아이템';
-      out += '<button type="button" class="btl-hcard' + (playable ? ' is-playable' : ' is-dim') + (S.armedEnergy ? '' : '') + '" data-act="hand" data-uid="' + inst.uid + '" aria-label="' + esc(card.name) + ' ' + tag + '">' +
+      var off = i - mid;
+      var rot = off * rotStep;
+      var dy = Math.min(9, off * off * 0.9);
+      var hpNum = isMon ? num(statsFor(card, true).hp, 0) : 0;
+      out += '<button type="button" class="btl-hcard' + (playable ? ' is-playable' : ' is-dim') + '" data-act="hand" data-uid="' + inst.uid + '" aria-label="' + esc(card.name) + ' ' + tag + (playable ? ' · 지금 낼 수 있음' : '') + '" style="--rot:' + rot.toFixed(1) + 'deg;--dy:' + dy.toFixed(1) + 'px;--z:' + (10 + i) + ';">' +
         '<span class="btl-hcard-art">' + artHTML(card) + '</span>' +
+        '<span class="btl-hcard-shade" aria-hidden="true"></span>' +
+        '<span class="btl-hcard-badge">' + (isMon ? '<b>' + hpNum + '</b>' : '') + elIconSvg(card.element, 9) + '</span>' +
         '<span class="btl-hcard-name">' + esc(card.name) + '</span>' +
-        '<span class="btl-hcard-tags"><i>' + elEmoji(card.element) + '</i><i>' + tag + '</i></span>' +
-        (playable ? '<span class="btl-hcard-dot"></span>' : '') +
+        '<span class="btl-hcard-tag">' + tag + '</span>' +
+        (playable ? '<span class="btl-hcard-dot" aria-hidden="true"></span>' : '') +
         '</button>';
     }
     return out;
@@ -2227,30 +2296,46 @@
     return true;
   }
 
+  /* 다음 턴에 Energy Zone이 생성할 에너지 속성 (side.nextEnergy에 연결) */
+  function nextEnergyOf(side) {
+    if (!side) return 'fire';
+    return side.nextEnergy || side.energyType || 'fire';
+  }
+
+  /* Pocket Energy Zone: glowing current-turn orb (tap/drag to attach) + smaller NEXT preview orb */
   function orbHTML() {
     var b = S.B, p = b.player;
     var isPlayerTurn = b.turn === 'player' && !b.busy && !b.over;
-    var avail = isPlayerTurn && p.energyOrb > 0 && !b.flags.energyUsed;
+    var locked = !!(b.flags && b.flags.energyLocked);
+    var avail = isPlayerTurn && !locked && p.energyOrb > 0 && !b.flags.energyUsed;
     var cls = 'btl-orb';
-    if (S.armedEnergy && avail) cls += ' is-armed';
+    if (locked) cls += ' is-locked';
+    else if (S.armedEnergy && avail) cls += ' is-armed';
     else if (avail) cls += ' is-ready';
     else cls += ' is-used';
-    var label = S.armedEnergy ? '대상 선택' : (avail ? '탭/드래그' : '사용됨');
-    return '<button type="button" class="' + cls + '" data-act="orb" aria-label="에너지 구슬 — ' + label + '">' +
-      '<span class="btl-orb-core" style="--orb-rgb:' + elRgb(p.energyType, '56,189,248') + '"><span class="btl-orb-emoji">' + elIconSvg(p.energyType, 22) + '</span></span>' +
-      '<span class="btl-orb-label">' + label + '</span>' +
-      '</button>';
+    var label = locked ? '1턴 제한' : (S.armedEnergy ? '대상 선택' : (avail ? '탭/드래그' : '사용됨'));
+    var nextEl = nextEnergyOf(p);
+    return '<div class="btl-energyzone" data-next-energy="' + esc(nextEl) + '">' +
+      '<button type="button" class="' + cls + '" data-act="orb" aria-label="에너지 구슬 — ' + label + '">' +
+        '<span class="btl-orb-core" style="--orb-rgb:' + elRgb(p.energyType, '56,189,248') + '"><span class="btl-orb-emoji">' + elIconSvg(p.energyType, 18) + '</span></span>' +
+        '<span class="btl-orb-label">' + label + '</span>' +
+      '</button>' +
+      '<span class="btl-orb-next" title="다음 턴: ' + esc(elInfo(nextEl).name) + ' 에너지" aria-label="다음 턴 ' + esc(elInfo(nextEl).name) + ' 에너지 미리보기">' +
+        '<i class="btl-orb-next-core" style="--orb-rgb:' + elRgb(nextEl, '148,163,184') + '">' + elIconSvg(nextEl, 11) + '</i>' +
+        '<em>NEXT</em>' +
+      '</span>' +
+      '</div>';
   }
 
   function bannerHTML() {
-    var b = S.B, p = b.player;
+    var b = S.B;
     if (b.turn === 'player') {
       var sub = '';
-      if (b.playerTurnCount <= 1) sub = '<span class="btl-banner-sub">첫 턴 · 공격 불가</span>';
-      var txt = b.busy ? '⏳ 처리 중...' : ' 내 턴';
-      return '<div class="btl-banner is-player">' + txt + sub + '</div>';
+      if (b.flags && b.flags.attackLocked) sub = '<span class="btl-rulebadge">선공 1턴: 에너지·공격 제한</span>';
+      var txt = b.busy ? '⏳ 처리 중...' : ('T' + b.turnNo + ' · 내 턴');
+      return '<div class="btl-banner is-player"><b>' + txt + '</b>' + sub + '</div>';
     }
-    return '<div class="btl-banner is-ai"> 상대 턴<span class="btl-dots"><i>.</i><i>.</i><i>.</i></span></div>';
+    return '<div class="btl-banner is-ai"><b>T' + b.turnNo + ' · 상대 턴</b><span class="btl-dots"><i>.</i><i>.</i><i>.</i></span></div>';
   }
 
   function pendingBarHTML() {
@@ -2271,7 +2356,7 @@
     if (b.busy) return '잠시만요...';
     if (S.pending) return '황금빛으로 빛나는 벤치 몬스터를 탭하세요.';
     if (S.armedEnergy) return '부착할 몬스터(필드 또는 벤치)를 탭하세요.';
-    if (b.playerTurnCount <= 1) return '첫 턴에는 공격할 수 없어요. 몬스터 배치 · 에너지 부착 후 턴을 넘기세요!';
+    if (b.flags && b.flags.attackLocked) return '선공 1턴은 에너지 부착·공격이 제한돼요. 몬스터 배치 후 턴을 넘기세요!';
     if (p.active && aiBestAttack(p.active) >= 0 && b.aiSide.active) return '필드 몬스터를 탭해 공격하거나, 손패로 추가 행동을 하세요!';
     if (p.active && aiBestAttack(p.active) < 0 && p.energyOrb > 0 && !b.flags.energyUsed) return '에너지 구슬을 탭해 몬스터에게 부착하세요!';
     return '손패를 탭해 몬스터를 내거나 공격하세요. 준비되면 턴 종료!';
@@ -2279,7 +2364,7 @@
 
   function logHTML() {
     var b = S.B;
-    var lines = (b.log || []).slice(0, 2);
+    var lines = (b.log || []).slice(0, 1);
     if (!lines.length) return '<span class="btl-logline btl-logline--muted">배틀 시작! 행동을 선택하세요.</span>';
     var out = '';
     for (var i = 0; i < lines.length; i++) out += '<span class="btl-logline">' + esc(lines[i].text) + '</span>';
@@ -2291,7 +2376,7 @@
     var ai = b.ai || {};
     var p = b.player, a = b.aiSide;
     var canEnd = b.turn === 'player' && !b.busy && !b.over && !S.pending;
-    var screenCls = 'btl-screen';
+    var screenCls = 'btl-screen btl-pocket';
     var fxNow = S.fx;
     if (fxNow && (fxNow.shake || fxNow.boardShake)) {
       var heavyShake = fxNow.boardShake === 'heavy' || !!fxNow.heavy;
@@ -2299,49 +2384,56 @@
     }
     var foeRgb = elRgb(a.energyType || ai.element, '248,113,113');
     var myRgb = elRgb(p.energyType, '56,189,248');
+    var pendingOrHint = pendingBarHTML() || ('<div class="btl-hint">' + hintText() + '</div>');
 
-    return '<div class="' + screenCls + '">' +
+    return '<div class="' + screenCls + '" style="--foe-rgb:' + foeRgb + ';--my-rgb:' + myRgb + ';">' +
       '<div class="btl-topbar">' +
-        '<div class="btl-vs"><span class="btl-vs-tag">VS</span><span class="btl-vs-name">' + elIconSvg(ai.element, 16) + ' ' + esc(ai.name || '상대') + '</span><span class="btl-vs-turn">턴 ' + b.turnNo + '</span></div>' +
+        '<div class="btl-vs"><span class="btl-vs-tag">VS</span><span class="btl-vs-name">' + elIconSvg(ai.element, 14) + ' ' + esc(ai.name || '상대') + '</span></div>' +
         '<button type="button" class="btl-quit" data-act="surrender-open">기권</button>' +
       '</div>' +
 
-      '<section class="btl-board btl-board--ai" style="--foe-rgb:' + foeRgb + ';" aria-label="상대 진영">' +
-        '<div class="btl-board-head">' +
-          '<div class="btl-who"><span class="btl-who-emoji">' + elIconSvg(ai.element, 18) + '</span><span class="btl-who-name">' + esc(ai.name || '상대') + '</span></div>' +
-          '<div class="btl-pips" aria-label="상대 포인트 ' + a.points + '/3">' + pipsHTML(a.points) + '</div>' +
-          '<div class="btl-headright">' + trashBadgeHTML('ai') + '<div class="btl-deckcount"><img class="btl-mini-back" src="assets/card-back.jpg" alt=""> ' + a.deck.length + '</div></div>' +
+      '<section class="btl-side btl-side--ai" aria-label="상대 진영">' +
+        '<div class="btl-rail btl-rail--left">' +
+          '<div class="btl-pips" aria-label="상대 포인트 ' + a.points + '/3">' + pipsHTML(a.points, 'ai') + '</div>' +
         '</div>' +
-        '<div class="btl-field">' +
-          activeTileHTML('ai') +
-          '<div class="btl-bench">' + benchSlotsHTML('ai') + '</div>' +
+        '<div class="btl-field btl-field--ai">' +
+          '<div class="btl-bench btl-bench--ai">' + benchSlotsHTML('ai') + '</div>' +
+          '<div class="btl-activewrap">' + activeTileHTML('ai') + '</div>' +
+        '</div>' +
+        '<div class="btl-rail btl-rail--right">' +
+          deckStackHTML('ai') +
+          trashBadgeHTML('ai') +
         '</div>' +
       '</section>' +
 
-      '<section class="btl-center" style="--foe-rgb:' + foeRgb + ';--my-rgb:' + myRgb + ';" aria-label="턴 정보">' +
-        bannerHTML() +
-        liveHudHTML() +
-        '<div class="btl-center-row">' + orbHTML() + '<div class="btl-log" aria-live="polite">' + logHTML() + '</div></div>' +
-        pendingBarHTML() +
+      '<section class="btl-center" aria-label="턴 정보">' +
+        '<span class="btl-fieldline" aria-hidden="true"></span>' +
+        '<div class="btl-center-head">' + bannerHTML() + '</div>' +
+        '<div class="btl-center-row">' + liveHudHTML() + '</div>' +
+        '<div class="btl-log" aria-live="polite">' + logHTML() + '</div>' +
       '</section>' +
 
-      '<section class="btl-board btl-board--player" style="--my-rgb:' + myRgb + ';" aria-label="내 진영">' +
-        '<div class="btl-field">' +
-          activeTileHTML('player') +
-          '<div class="btl-bench">' + benchSlotsHTML('player') + '</div>' +
+      '<section class="btl-side btl-side--player" aria-label="내 진영">' +
+        '<div class="btl-rail btl-rail--left">' +
+          '<div class="btl-pips" aria-label="내 포인트 ' + p.points + '/3">' + pipsHTML(p.points, 'player') + '</div>' +
         '</div>' +
-        '<div class="btl-board-head btl-board-head--player">' +
-          '<div class="btl-pips" aria-label="내 포인트 ' + p.points + '/3">' + pipsHTML(p.points) + '</div>' +
-          '<div class="btl-headright">' + trashBadgeHTML('player') + '<div class="btl-deckcount"><img class="btl-mini-back" src="assets/card-back.jpg" alt=""> 내 덱 ' + p.deck.length + '</div></div>' +
+        '<div class="btl-field btl-field--player">' +
+          '<div class="btl-activewrap">' + activeTileHTML('player') + '</div>' +
+          '<div class="btl-bench btl-bench--player">' + benchSlotsHTML('player') + '</div>' +
+        '</div>' +
+        '<div class="btl-rail btl-rail--right">' +
+          orbHTML() +
+          deckStackHTML('player') +
+          trashBadgeHTML('player') +
         '</div>' +
       '</section>' +
 
       '<section class="btl-handwrap" aria-label="내 손패"><div class="btl-hand">' + handHTML() + '</div></section>' +
 
-      '<div class="btl-actionbar">' +
-        '<div class="btl-hint">' + hintText() + '</div>' +
+      '<div class="btl-actionbar">' + pendingOrHint +
         '<button type="button" class="btl-endturn" data-act="end-turn"' + (canEnd ? '' : ' disabled') + '>턴 종료 ▶</button>' +
       '</div>' +
+
       (fxNow && fxNow.koBanner ? koBannerHTML(fxNow.koBanner) : '') +
       (fxNow && fxNow.critFlash ? '<span class="btl-critflash" aria-hidden="true"></span>' : '') +
       '</div>';
@@ -2376,14 +2468,14 @@
     var card = inst.card;
     var zone = (p.active && p.active.uid === inst.uid) ? 'active' : 'bench';
     var isPlayerTurn = b.turn === 'player' && !b.busy && !b.over;
-    var orbAvail = isPlayerTurn && p.energyOrb > 0 && !b.flags.energyUsed;
+    var orbAvail = isPlayerTurn && !(b.flags && b.flags.energyLocked) && p.energyOrb > 0 && !b.flags.energyUsed;
     var weak = weaknessOf(card);
     var meta = 'HP ' + hpLeft(inst) + '/' + inst.maxHp + ' · E에너지 ' + inst.energy.length + (weak ? ' · 약점 ' + elEmoji(weak) : '');
 
     var body = '';
     if (zone === 'active') {
       var atks = instAttacks(inst);
-      var blocked = b.playerTurnCount <= 1;
+      var blocked = !!(b.flags && b.flags.attackLocked);
       var def = b.aiSide.active;
       for (var i = 0; i < atks.length; i++) {
         var atk = atks[i];
@@ -2397,7 +2489,7 @@
         var enough = inst.energy.length >= cost;
         var playable = isPlayerTurn && enough && !blocked && !!def;
         var stateTxt;
-        if (blocked) stateTxt = '첫 턴에는 공격할 수 없어요';
+        if (blocked) stateTxt = '선공 1턴에는 공격할 수 없어요';
         else if (!enough) stateTxt = 'E 에너지 부족 (' + inst.energy.length + '/' + cost + ')';
         else if (!def) stateTxt = '상대 몬스터가 없어요';
         else stateTxt = '탭하면 공격! (턴 종료)';
@@ -2552,6 +2644,8 @@
   function applyFx() {
     var root = S.root;
     var fx = S.fx;
+    // one-shot: newly lit point gems are rendered on this paint only
+    if (S.B && S.B.lastGain) S.B.lastGain = null;
     if (!root || !fx) return;
     if (fx.popups && fx.popups.length) {
       for (var i = 0; i < fx.popups.length; i++) {
@@ -3649,6 +3743,454 @@
 @keyframes btlDmgBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .btl-dmgrow-sub { font-size: 9.5px; color: #94a3b8; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .btl-dmgempty { font-size: 11.5px; color: #94a3b8; padding: 8px 4px; text-align: center; }
+
+/* ======================================================================
+ * v1.4.8 REAL POKÉMON TCG POCKET BATTLE BOARD (face playmat kept underneath)
+ * ====================================================================== */
+/* Battle focus mode: slim the app chrome while a battle is on so the whole
+   Pocket board fits a 390×844 phone with no scroll, overlap or clipping. */
+html:has(.btl-screen) .topbar .res-pills,
+html:has(.btl-screen) .topbar #ep-save-btn,
+html:has(.btl-screen) .topbar #ep-pvp-btn,
+html:has(.btl-screen) .topbar #btn-updates,
+html:has(.btl-screen) .topbar #btn-missions,
+html:has(.btl-screen) .topbar #dka-topbar-btn { display: none !important; }
+html:has(.btl-screen) .topbar-inner { flex-wrap: nowrap !important; padding: 6px 10px !important; gap: 6px !important; }
+html:has(.btl-screen) .main[data-tab="battle"] { padding: 6px 10px 8px !important; }
+html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
+
+.btl-screen.btl-pocket {
+  --active-h: 152px;
+  --bench-h: 58px;
+  --hand-h: 80px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 6px 6px;
+  gap: 4px;
+  border-radius: 20px;
+  border: 1.5px solid rgba(255, 226, 133, 0.5);
+  background:
+    radial-gradient(120% 85% at 50% 50%, rgba(4, 9, 20, 0.24) 0%, rgba(4, 9, 20, 0.46) 70%, rgba(4, 9, 20, 0.68) 100%),
+    linear-gradient(180deg, rgba(4, 9, 20, 0.46) 0%, rgba(4, 9, 20, 0.26) 46%, rgba(4, 9, 20, 0.52) 100%),
+    url('assets/battle-mat.jpg') center / cover no-repeat,
+    #0b1428;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  max-width: 100%;
+}
+@media (min-width: 480px) and (min-height: 761px) {
+  .btl-screen.btl-pocket { --active-h: 180px; --bench-h: 68px; --hand-h: 88px; }
+}
+@media (max-height: 760px) {
+  .btl-screen.btl-pocket { --active-h: 126px; --bench-h: 50px; --hand-h: 68px; }
+}
+
+/* slim top VS bar */
+.btl-screen .btl-topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  min-height: 28px; padding: 2px 4px 2px 8px; border-radius: 11px;
+  background: rgba(6, 11, 24, 0.66); border: 1px solid rgba(255, 226, 133, 0.24);
+  backdrop-filter: blur(3px);
+}
+.btl-screen .btl-vs { gap: 5px; font-size: 12.5px; }
+.btl-screen .btl-vs-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 6px; }
+.btl-screen .btl-vs-name { font-size: 12.5px; gap: 4px; }
+.btl-screen .btl-quit { min-height: 24px; padding: 0 9px; font-size: 11px; border-radius: 8px; line-height: 1; }
+
+/* side half: [score gems] [bench + active] [deck / trash / energy zone] */
+.btl-side {
+  position: relative; display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 50px;
+  align-items: center; gap: 3px; padding: 3px 2px; min-width: 0;
+  border-radius: 15px;
+  background: linear-gradient(180deg, rgba(4, 9, 20, 0.34), rgba(4, 9, 20, 0.16));
+  border: 1px solid rgba(255, 226, 133, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -6px 14px rgba(0, 0, 0, 0.16);
+}
+.btl-side--player { background: linear-gradient(180deg, rgba(4, 9, 20, 0.16), rgba(4, 9, 20, 0.34)); }
+.btl-rail { align-self: stretch; display: flex; flex-direction: column; align-items: center; min-width: 0; gap: 3px; }
+.btl-rail--left { justify-content: center; }
+.btl-rail--right { justify-content: space-between; padding: 2px 0; }
+
+/* vertical 3-point jewel gems */
+.btl-pips { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.btl-gems { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.btl-gem {
+  width: 16px; height: 16px; border-radius: 50%; display: block;
+  background: radial-gradient(circle at 38% 32%, rgba(255, 255, 255, 0.14), rgba(6, 11, 24, 0.92) 72%);
+  border: 1.5px solid rgba(255, 226, 133, 0.36);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.75), 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.btl-gems--ai .btl-gem.is-on {
+  border-color: #ffe9a8;
+  background: radial-gradient(circle at 35% 28%, #fffbe6 0%, #fca5a5 36%, #dc2626 76%, #7f1d1d 100%);
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.95), 0 0 16px rgba(248, 113, 113, 0.55), inset 0 -2px 4px rgba(0, 0, 0, 0.35);
+}
+.btl-gems--player .btl-gem.is-on {
+  border-color: #ffe9a8;
+  background: radial-gradient(circle at 35% 28%, #fffbe6 0%, #7dd3fc 36%, #2563eb 76%, #0c4a6e 100%);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.95), 0 0 16px rgba(56, 189, 248, 0.55), inset 0 -2px 4px rgba(0, 0, 0, 0.35);
+}
+.btl-gem.is-new { animation: btlGemPop 0.85s cubic-bezier(0.2, 1.5, 0.4, 1); }
+@keyframes btlGemPop { 0% { transform: scale(0.3); filter: brightness(2.4); } 45% { transform: scale(1.55); } 100% { transform: scale(1); filter: brightness(1); } }
+.btl-pips .btl-pts { font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 9.5px; font-weight: 800; color: #fde68a; line-height: 1; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+
+/* field stack: bench behind active, active next to the center line */
+.btl-field { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; }
+.btl-bench { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; }
+.btl-activewrap { display: flex; align-items: center; justify-content: center; min-width: 0; }
+
+/* ---------- vertical TCG Pocket card frames (63/88) ---------- */
+.btl-mon {
+  position: relative !important; display: block !important;
+  padding: 0 !important; width: auto; flex: 0 0 auto;
+  aspect-ratio: 63 / 88;
+  border-radius: 8px;
+  border: 1.5px solid rgba(var(--el-rgb, 255, 226, 133), 0.85) !important;
+  background: #0b1324 !important;
+  overflow: visible !important;
+  cursor: pointer; text-align: left; color: inherit;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+.btl-mon--active { height: var(--active-h); width: calc(var(--active-h) * 63 / 88); min-height: 0 !important; z-index: 2; }
+.btl-mon--active:not(.btl-mon--empty) {
+  padding: 0 !important; gap: 0 !important;
+  border-width: 1.5px !important;
+  border-color: rgba(var(--el-rgb, 255, 226, 133), 0.9) !important;
+  background: #0b1324 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.55), 0 0 12px rgba(var(--el-rgb, 56, 189, 248), 0.32), 0 0 0 1px rgba(0, 0, 0, 0.5) !important;
+}
+.btl-mon--active:not(.btl-mon--empty)::before { display: none !important; }
+.btl-mon--bench { height: var(--bench-h); width: calc(var(--bench-h) * 63 / 88); min-height: 0 !important; border-radius: 6px; }
+.btl-mon--ai { cursor: default; }
+.btl-mon--empty {
+  border-style: dashed !important;
+  border-color: rgba(255, 226, 133, 0.36) !important;
+  border-width: 1.5px !important;
+  border-radius: 8px !important;
+  background: radial-gradient(ellipse at center, rgba(255, 226, 133, 0.1), rgba(5, 10, 22, 0.42)) !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.6) !important;
+  display: flex !important; align-items: center; justify-content: center;
+  cursor: default; min-height: 0 !important;
+}
+.btl-mon--bench.btl-mon--empty {
+  border-radius: 6px !important; min-height: 0 !important;
+  border-color: rgba(255, 226, 133, 0.4) !important;
+  background: radial-gradient(ellipse at center, rgba(255, 226, 133, 0.12), rgba(5, 10, 22, 0.4)) !important;
+}
+.btl-mon--empty .btl-empty-txt { font-size: 12px; color: rgba(255, 226, 133, 0.68); font-weight: 800; line-height: 1; }
+.btl-mon--active.btl-mon--empty .btl-empty-txt { font-size: 9.5px; padding: 6px; text-align: center; line-height: 1.35; color: #cbd5e1; }
+.btl-mon--bench.btl-mon--empty .btl-empty-txt { font-size: 13px; }
+
+/* art fills the entire card */
+.btl-mon-art {
+  position: absolute !important; inset: 0 !important;
+  display: block !important; flex: none !important;
+  width: 100% !important; height: 100% !important;
+  border: 0 !important; border-radius: 6.5px !important;
+  background: #0d1629 !important; overflow: hidden !important; box-shadow: none !important;
+}
+.btl-mon--bench .btl-mon-art { flex: none !important; width: 100% !important; height: 100% !important; border-radius: 4.5px !important; }
+.btl-mon-art > svg, .btl-mon-art > img,
+.btl-mon-art svg.tcg-art-svg, .btl-mon-art img.tcg-art-img,
+.btl-mon-art .tcg-art-atlas-div {
+  position: absolute !important; inset: 0 !important;
+  width: 100% !important; height: 100% !important;
+  max-width: none !important; max-height: none !important;
+  display: block !important; object-fit: cover !important; border-radius: inherit;
+}
+.btl-mon-shade {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(180deg, rgba(3, 8, 18, 0.84) 0%, rgba(3, 8, 18, 0.18) 27%, rgba(3, 8, 18, 0) 46%, rgba(3, 8, 18, 0.14) 62%, rgba(3, 8, 18, 0.88) 100%);
+}
+.btl-mon-top { position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 2px; padding: 3px 3px 0 4px; }
+.btl-mon-name {
+  font-family: 'Do Hyeon', 'Pretendard', sans-serif !important;
+  font-size: 10.5px !important; font-weight: 400 !important; line-height: 1.15 !important;
+  color: #fffdf5 !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92) !important;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: inline-flex; align-items: center; gap: 2px; min-width: 0;
+}
+.btl-mon--bench .btl-mon-name {
+  position: absolute; left: 0; right: 0; bottom: 6px; z-index: 2;
+  display: block; padding: 1px 2px 0; font-size: 8px !important; text-align: center;
+  background: linear-gradient(180deg, rgba(3, 8, 18, 0) 0%, rgba(3, 8, 18, 0.9) 70%);
+}
+.btl-ex { font-style: normal; font-size: 7.5px; font-weight: 900; color: #1c1917; background: linear-gradient(135deg, #fde68a, #f59e0b); padding: 0 3px; border-radius: 4px; line-height: 11px; flex-shrink: 0; }
+
+/* HP number badge (top-right red pill) + HP bar */
+.btl-hpnum {
+  flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 1px;
+  padding: 0 4px; border-radius: 999px; line-height: 1.3;
+  background: linear-gradient(180deg, rgba(204, 36, 36, 0.96), rgba(124, 16, 16, 0.96));
+  border: 1px solid rgba(255, 224, 204, 0.78);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  color: #fff; font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-weight: 800;
+}
+.btl-hpnum i { font-style: normal; font-size: 6px; opacity: 0.88; letter-spacing: 0.02em; }
+.btl-hpnum b { font-size: 11px; }
+.btl-hpnum--mini { position: absolute; top: 2px; right: 2px; z-index: 2; padding: 0 3px; }
+.btl-hpnum--mini b { font-size: 8px; }
+.btl-mon .btl-weak {
+  position: absolute; left: 4px; top: 20px; z-index: 2;
+  display: inline-flex !important; align-items: center !important; gap: 2px !important;
+  padding: 0 4px !important; border-radius: 999px !important;
+  background: rgba(127, 29, 29, 0.86) !important;
+  border: 1px solid rgba(248, 113, 113, 0.6) !important;
+  font-size: 7.5px !important; font-weight: 800; line-height: 1.5 !important; color: #fecaca !important;
+  white-space: nowrap;
+}
+.btl-weak .btl-el-svg { width: 8px; height: 8px; }
+
+/* attached energy orbs along the bottom-left corner */
+.btl-mon .btl-energy {
+  position: absolute; left: 4px; bottom: 16px; z-index: 3;
+  display: inline-flex; gap: 2px; flex-wrap: nowrap; overflow: hidden; max-width: 82%; min-width: 0;
+}
+.btl-mon--bench .btl-energy { left: 2px; bottom: 18px; gap: 1px; max-width: 90%; }
+.btl-eb {
+  display: inline-flex !important; align-items: center; justify-content: center;
+  width: 13px !important; height: 13px !important; border-radius: 50% !important;
+  font-size: 8px !important; border: 1px solid rgba(255, 255, 255, 0.45); line-height: 1; flex: 0 0 auto;
+  box-shadow: 0 0 5px rgba(0, 0, 0, 0.5), inset 0 0 3px rgba(255, 255, 255, 0.25);
+}
+.btl-eb .btl-el-svg { width: 8px; height: 8px; }
+.btl-mon--bench .btl-eb { width: 10px !important; height: 10px !important; font-size: 6px !important; }
+.btl-mon--bench .btl-eb .btl-el-svg { width: 6px; height: 6px; }
+.btl-eb--none { border-style: dashed; border-color: rgba(255, 255, 255, 0.3); color: #94a3b8; background: rgba(8, 14, 28, 0.55); font-size: 7px !important; box-shadow: none; }
+.btl-mon .btl-hpbar {
+  position: absolute; left: 3px; right: 3px; bottom: 3px; z-index: 3;
+  display: block; height: 11px !important; border-radius: 999px !important;
+  background: rgba(2, 6, 23, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  overflow: hidden; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7) !important;
+}
+.btl-mon--bench .btl-hpbar { left: 2px; right: 2px; bottom: 2px; height: 5px !important; border-width: 0.5px !important; }
+.btl-mon .btl-hpfill { display: block; height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+.btl-mon .btl-hptxt {
+  position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'Barlow Condensed', 'Pretendard', sans-serif !important;
+  font-size: 7.5px !important; font-weight: 800 !important; font-style: normal;
+  color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92); letter-spacing: 0.02em; line-height: 1;
+}
+
+/* bench protection shield badge (compact icon) */
+.btl-mon .btl-shieldbadge {
+  position: absolute; top: 2px; left: 2px; right: auto; z-index: 3;
+  width: 14px; height: 14px; padding: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0;
+  font-size: 0; line-height: 1;
+  color: #a5f3fc; background: rgba(8, 51, 68, 0.94);
+  border: 1px solid rgba(103, 232, 249, 0.75);
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.5), 0 1px 3px rgba(0, 0, 0, 0.5);
+  white-space: nowrap; pointer-events: none;
+}
+.btl-shieldbadge svg { width: 8px; height: 8px; display: block; }
+
+.btl-targetable { border-color: #fde047 !important; outline: 2px solid rgba(251, 191, 36, 0.85); outline-offset: 1px; animation: btl-pulse 1.1s ease-in-out infinite; cursor: pointer; }
+.btl-mon--player.btl-canattack { border-color: #fde047 !important; }
+.btl-mon--player.btl-canattack::after {
+  content: ''; position: absolute; left: -3px; right: -3px; top: -3px; bottom: -3px;
+  border-radius: 10px; border: 2px solid rgba(253, 224, 71, 0.9); pointer-events: none; z-index: 4;
+  box-shadow: 0 0 12px 3px rgba(251, 191, 36, 0.75), inset 0 0 8px rgba(253, 224, 71, 0.35);
+  animation: btlCanHalo 1.3s ease-in-out infinite;
+}
+@keyframes btlCanHalo {
+  0%, 100% { opacity: 0.55; transform: scale(0.985); }
+  50% { opacity: 1; transform: scale(1.015); }
+}
+.btl-mon.btl-ko > .btl-mon-art, .btl-mon.btl-ko > .btl-mon-shade, .btl-mon.btl-ko > .btl-mon-top, .btl-mon.btl-ko > .btl-mon-name, .btl-mon.btl-ko > .btl-weak, .btl-mon.btl-ko > .btl-energy, .btl-mon.btl-ko > .btl-hpbar, .btl-mon.btl-ko > .btl-hpnum, .btl-mon.btl-ko > .btl-shieldbadge { animation: btl-koInner 0.46s ease-in forwards; }
+
+/* right rail: deck stack, trash pile, energy zone */
+.btl-deckstack { position: relative; width: 30px; height: 42px; flex: 0 0 auto; }
+.btl-deckstack-cards { position: absolute; inset: 0; display: block; }
+.btl-dc {
+  position: absolute; inset: 0; display: block; border-radius: 4px;
+  background: #0d1629 url('assets/card-back.jpg') center / cover no-repeat;
+  border: 1px solid rgba(212, 168, 75, 0.8);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.btl-dc--3 { transform: translate(3px, -3px); opacity: 0.55; }
+.btl-dc--2 { transform: translate(1.5px, -1.5px); opacity: 0.82; }
+.btl-deckstack-num {
+  position: absolute; right: -4px; bottom: -4px; min-width: 16px; height: 16px; padding: 0 3px;
+  border-radius: 999px; display: flex; align-items: center; justify-content: center;
+  font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 10.5px; font-weight: 800;
+  color: #1a1306; background: linear-gradient(135deg, #fde68a, #f59e0b);
+  border: 1px solid #fff3c4; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55); line-height: 1; z-index: 2;
+}
+.btl-deckstack.is-empty .btl-deckstack-cards { opacity: 0.22; }
+.btl-deckstack.is-empty .btl-deckstack-num { background: rgba(30, 41, 59, 0.9); color: #fca5a5; border-color: rgba(248, 113, 113, 0.5); }
+
+.btl-trashpile {
+  position: relative; width: 28px; height: 32px; padding: 0; flex: 0 0 auto;
+  border-radius: 5px; border: 1px solid rgba(148, 163, 184, 0.55);
+  background: linear-gradient(160deg, rgba(30, 41, 59, 0.92), rgba(10, 16, 30, 0.94));
+  color: #cbd5e1; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; box-shadow: 0 3px 7px rgba(0, 0, 0, 0.5);
+}
+.btl-trashpile-ico { display: inline-flex; }
+.btl-trashpile-ico svg { width: 13px; height: 13px; display: block; }
+.btl-trashpile-num {
+  position: absolute; right: -4px; bottom: -4px; min-width: 14px; height: 14px; padding: 0 3px;
+  border-radius: 999px; display: flex; align-items: center; justify-content: center;
+  font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 9.5px; font-weight: 800;
+  color: #0b1020; background: linear-gradient(135deg, #e2e8f0, #94a3b8);
+  border: 1px solid #fff; line-height: 1; z-index: 2;
+}
+.btl-trashpile.is-open { border-color: #fde68a; color: #fde68a; }
+.btl-trashpile.is-empty { opacity: 0.6; }
+.btl-trashpile:active { transform: scale(0.95); }
+
+.btl-energyzone { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.btl-energyzone .btl-orb {
+  width: 44px; min-height: 0; padding: 2px 2px 3px; gap: 1px; border-radius: 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border: 1px solid var(--btl-border); background: rgba(8, 14, 28, 0.68); color: inherit;
+  cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.btl-energyzone .btl-orb-core { width: 32px !important; height: 32px !important; border: 1.5px solid rgba(255, 255, 255, 0.65) !important; }
+.btl-energyzone .btl-orb-emoji { display: inline-flex; align-items: center; justify-content: center; }
+.btl-energyzone .btl-orb-emoji .btl-el-svg { width: 17px; height: 17px; }
+.btl-energyzone .btl-orb-label { font-size: 8px; font-weight: 800; color: var(--btl-muted); white-space: nowrap; line-height: 1.2; }
+.btl-energyzone .btl-orb.is-ready .btl-orb-label { color: #7dd3fc; }
+.btl-energyzone .btl-orb.is-armed .btl-orb-label { color: var(--btl-gold); }
+.btl-energyzone .btl-orb.is-locked { opacity: 0.66; }
+.btl-energyzone .btl-orb.is-locked .btl-orb-core { filter: grayscale(0.75); }
+.btl-energyzone .btl-orb.is-locked .btl-orb-label { color: #fca5a5; }
+.btl-orb-next { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.btl-orb-next-core {
+  width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.55), rgba(var(--orb-rgb), 0.55) 55%, rgba(15, 23, 42, 0.95) 95%);
+  border: 1px solid rgba(255, 255, 255, 0.4); box-shadow: 0 0 8px rgba(var(--orb-rgb), 0.45);
+}
+.btl-orb-next-core .btl-el-svg { width: 10px; height: 10px; }
+.btl-orb-next em { font-style: normal; font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 7px; font-weight: 800; letter-spacing: 0.06em; color: #94a3b8; line-height: 1; }
+
+/* center field line + compact turn badge + live damage HUD pill + single-line log */
+.btl-screen .btl-center {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 3px 0 0 !important; background: none !important; border: none !important; border-radius: 0 !important;
+  backdrop-filter: none; min-width: 0;
+}
+.btl-screen .btl-center::before, .btl-screen .btl-center::after { display: none !important; }
+.btl-fieldline {
+  display: block; width: 100%; height: 2px; border-radius: 99px;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.75) 20%, rgba(255, 226, 133, 0.95) 50%, rgba(248, 113, 113, 0.75) 80%, transparent);
+  box-shadow: 0 0 10px rgba(255, 226, 133, 0.7), 0 0 22px rgba(125, 211, 252, 0.35);
+}
+.btl-center-head { display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.btl-screen .btl-banner {
+  min-height: 0; padding: 1px 10px !important; border-radius: 999px !important;
+  font-family: 'Do Hyeon', 'Pretendard', sans-serif !important; font-size: 12.5px !important;
+  letter-spacing: 0.02em !important; line-height: 1.45; display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.btl-screen .btl-banner b { font-weight: 400; }
+.btl-screen .btl-banner.is-player { background: linear-gradient(90deg, rgba(14, 165, 233, 0.34), rgba(251, 191, 36, 0.26)) !important; border-color: rgba(125, 211, 252, 0.6) !important; color: #fef9c3 !important; }
+.btl-screen .btl-banner.is-ai { background: linear-gradient(90deg, rgba(248, 113, 113, 0.34), rgba(120, 20, 30, 0.4)) !important; border-color: rgba(248, 113, 113, 0.6) !important; color: #fee2e2 !important; }
+.btl-rulebadge {
+  display: inline-flex; align-items: center; font-family: 'Pretendard', sans-serif;
+  font-size: 9px; font-weight: 800; color: #1a1306; white-space: nowrap; line-height: 1.65;
+  background: linear-gradient(135deg, #fde68a, #f59e0b); border-radius: 999px; padding: 0 7px;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.55);
+}
+.btl-screen .btl-center-row { display: flex; justify-content: center; width: 100%; min-width: 0; gap: 0; }
+.btl-hudrow { display: flex; flex-wrap: nowrap; gap: 3px; align-items: center; justify-content: center; max-width: 100%; overflow: hidden; padding: 0 2px; }
+.btl-hudchip { padding: 0 6px; font-size: 9px; line-height: 1.75; gap: 2px; }
+.btl-hudchip b { font-size: 10.5px; }
+.btl-screen .btl-log {
+  display: block; flex: none; width: 100%; max-width: 100%; padding: 1px 8px; border-radius: 8px;
+  background: rgba(4, 9, 20, 0.6); border: 1px solid rgba(255, 255, 255, 0.1); overflow: hidden; min-height: 15px;
+}
+.btl-screen .btl-logline { display: block; font-size: 9.5px; line-height: 1.5; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btl-screen .btl-logline:first-child { color: #f1f5f9; font-weight: 700; }
+
+/* fanned hand tray (bottom) */
+.btl-screen .btl-handwrap { min-width: 0; width: 100%; }
+.btl-screen .btl-hand {
+  display: flex; align-items: flex-start; gap: 4px !important; overflow-x: auto; overflow-y: hidden;
+  padding: 10px 4px 12px !important; min-width: 0; width: 100%;
+  justify-content: safe center !important; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.btl-screen .btl-hand::-webkit-scrollbar { display: none; }
+.btl-screen .btl-hand-empty { font-size: 11px; color: var(--btl-muted); padding: 16px 8px; text-align: center; width: 100%; }
+.btl-screen .btl-hcard {
+  position: relative; flex: 0 0 auto;
+  height: var(--hand-h); width: calc(var(--hand-h) * 63 / 88);
+  display: block; padding: 0 !important;
+  border-radius: 10px !important;
+  border: 1.5px solid rgba(255, 226, 133, 0.55) !important;
+  background: #0b1324 !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55) !important;
+  overflow: hidden; cursor: pointer; color: inherit;
+  transform: rotate(var(--rot, 0deg)) translateY(var(--dy, 0px));
+  transform-origin: 50% 118%;
+  transition: transform 0.16s cubic-bezier(0.2, 1.3, 0.4, 1), box-shadow 0.16s, border-color 0.16s;
+  z-index: var(--z, 1);
+}
+.btl-screen .btl-hcard:hover, .btl-screen .btl-hcard:active {
+  transform: translateY(-8px) rotate(0deg) scale(1.08) !important;
+  z-index: 30;
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.65), 0 0 16px rgba(253, 224, 71, 0.55) !important;
+}
+.btl-screen .btl-hcard.is-playable {
+  border-color: #ffe066 !important;
+  box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.55), 0 0 12px 2px rgba(251, 191, 36, 0.6), 0 4px 10px rgba(0, 0, 0, 0.5) !important;
+}
+.btl-screen .btl-hcard.is-dim { opacity: 0.56; filter: saturate(0.55) brightness(0.82); }
+.btl-hcard-art {
+  position: absolute !important; inset: 0 !important; display: block !important;
+  width: 100% !important; height: 100% !important; flex: none !important;
+  border: 0 !important; border-radius: 0 !important; background: #0d1629 !important; overflow: hidden !important;
+}
+.btl-hcard-art > svg, .btl-hcard-art > img,
+.btl-hcard-art svg.tcg-art-svg, .btl-hcard-art img.tcg-art-img,
+.btl-hcard-art .tcg-art-atlas-div {
+  position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+  max-width: none !important; max-height: none !important; display: block !important; object-fit: cover !important;
+}
+.btl-hcard-shade { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(3, 8, 18, 0.58) 0%, rgba(3, 8, 18, 0) 30%, rgba(3, 8, 18, 0) 52%, rgba(3, 8, 18, 0.93) 100%); }
+.btl-hcard-badge {
+  position: absolute; top: 2px; right: 2px; z-index: 2; display: inline-flex; align-items: center; gap: 2px;
+  height: 13px; padding: 0 3px; border-radius: 999px; background: rgba(6, 11, 24, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 9px; font-weight: 800; color: #fff; line-height: 1;
+}
+.btl-hcard-badge b { font-size: 10px; color: #fecaca; }
+.btl-hcard-badge .btl-el-svg { width: 9px; height: 9px; }
+.btl-screen .btl-hcard-name {
+  position: absolute; left: 0; right: 0; bottom: 11px; z-index: 2; margin: 0;
+  padding: 0 3px; font-family: 'Do Hyeon', 'Pretendard', sans-serif !important;
+  font-size: 9px !important; font-weight: 400 !important; line-height: 1.3;
+  color: #fffdf5 !important; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92); text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.btl-hcard-tag {
+  position: absolute; left: 0; right: 0; bottom: 1px; z-index: 2; text-align: center;
+  font-family: 'Pretendard', sans-serif; font-size: 7px; font-weight: 800; color: #fde68a;
+  letter-spacing: 0.02em; line-height: 1.25;
+}
+.btl-hcard-dot {
+  position: absolute; top: 3px; left: 3px; z-index: 3; width: 8px; height: 8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #34d399 60%, #059669);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.95);
+}
+
+/* action bar (hint / pending prompt + end turn) */
+.btl-screen .btl-actionbar { display: flex; align-items: center; gap: 6px; min-height: 36px; min-width: 0; }
+.btl-screen .btl-hint { flex: 1; min-width: 0; font-size: 9.5px; line-height: 1.3; color: #e2e8f0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.btl-screen .btl-endturn {
+  flex: 0 0 auto; min-height: 36px !important; min-width: 0; padding: 0 12px !important;
+  font-size: 13px !important; border-radius: 11px !important;
+  box-shadow: 0 3px 0 #0c4a6e, 0 5px 14px rgba(14, 165, 233, 0.4) !important;
+}
+.btl-screen .btl-endturn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #0c4a6e, 0 2px 8px rgba(14, 165, 233, 0.35) !important; }
+.btl-screen .btl-pendingbar { flex: 1; min-width: 0; padding: 2px 2px 2px 8px; border-radius: 10px; font-size: 10px; }
+.btl-screen .btl-pendingbar button { min-height: 30px; min-width: 44px; padding: 0 8px; font-size: 10.5px; border-radius: 8px; }
 `;
 
   function injectStyle() {
