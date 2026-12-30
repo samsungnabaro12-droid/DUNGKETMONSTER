@@ -517,27 +517,59 @@
     return false;
   }
 
+  function ensureFaceMonsters(cards, fallbackEl) {
+    var list = allCards();
+    var faceAll = list.filter(function (c) { return isMonsterCard(c) && hasFaceArt(c); });
+    if (!faceAll.length) return cards;
+    var used = {};
+    var out = [];
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      if (!isMonsterCard(c) || hasFaceArt(c)) {
+        out.push(c);
+        used[c.id] = (used[c.id] || 0) + 1;
+        continue;
+      }
+      var el = c.element || fallbackEl || 'fire';
+      var st = stageOf(c);
+      var candidates = faceAll.filter(function (fc) { return fc.element === el && stageOf(fc) === st && (used[fc.id] || 0) < maxCopies(); });
+      if (!candidates.length) candidates = faceAll.filter(function (fc) { return fc.element === el && (used[fc.id] || 0) < maxCopies(); });
+      if (!candidates.length) candidates = faceAll.filter(function (fc) { return stageOf(fc) === st && (used[fc.id] || 0) < maxCopies(); });
+      if (!candidates.length) candidates = faceAll;
+      var pick = candidates[i % candidates.length];
+      out.push(pick);
+      used[pick.id] = (used[pick.id] || 0) + 1;
+    }
+    // 기본 몬스터가 1장 이상 남도록 보장
+    if (!out.some(isBasicCard)) {
+      var basicFace = faceAll.filter(function (fc) { return isBasicCard(fc) && fc.element === (fallbackEl || 'fire'); });
+      if (!basicFace.length) basicFace = faceAll.filter(isBasicCard);
+      if (basicFace.length && out.length) out[0] = basicFace[0];
+    }
+    return out;
+  }
+
   function buildPlayerDeck() {
     var info = readDeckInfo();
-    if (info.ok) return info.cards;
     var el = info.energy || 'fire';
+    if (info.ok) return ensureFaceMonsters(info.cards, el);
     // 자동 덱 구성 시 얼굴 합성 일러스트(v1.2/v1.4) 몬스터 우선 선택
     var owned = ownedPool();
     var ownedFace = owned.filter(function (p) { return !isMonsterCard(p.card) || hasFaceArt(p.card); });
     if (ownedFace.length) {
       var pf = chooseDeckCards(ownedFace, el, deckSize());
-      if (pf.length === deckSize() && pf.some(isBasicCard)) return pf;
+      if (pf.length === deckSize() && pf.some(isBasicCard)) return ensureFaceMonsters(pf, el);
     }
     var picked = chooseDeckCards(owned, el, deckSize());
     if (picked.length === deckSize()) {
       var cards = picked;
-      if (cards.length === deckSize() && cards.some(isBasicCard)) return cards;
+      if (cards.length === deckSize() && cards.some(isBasicCard)) return ensureFaceMonsters(cards, el);
     }
     // last resort: loaner deck from full card pool (face art preferred)
     var full = allCards();
     var fullFace = full.filter(function (c) { return !isMonsterCard(c) || hasFaceArt(c); }).map(function (c) { return { card: c, limit: maxCopies() }; });
     var loaner = chooseDeckCards(fullFace.length ? fullFace : full.map(function (c) { return { card: c, limit: maxCopies() }; }), el, deckSize());
-    return loaner;
+    return ensureFaceMonsters(loaner, el);
   }
 
   function hasFaceArt(card) {
