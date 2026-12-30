@@ -258,7 +258,21 @@
       '.dka-btn-sub{flex:1;min-height:42px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#e2e8f0;font-size:13px;font-weight:700;cursor:pointer;}',
       '.dka-btn-danger{flex:1;min-height:42px;border-radius:11px;border:1px solid rgba(248,113,113,.45);background:rgba(239,68,68,.14);color:#fecaca;font-size:13px;font-weight:700;cursor:pointer;}',
       '.dka-toast{position:fixed;left:50%;bottom:88px;transform:translate(-50%,12px);z-index:3200;padding:10px 16px;border-radius:999px;background:rgba(15,23,42,.95);border:1px solid rgba(255,226,133,.55);color:#fff7d6;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:all .2s ease;}',
-      '.dka-toast.is-on{opacity:1;transform:translate(-50%,0);}'
+      '.dka-toast.is-on{opacity:1;transform:translate(-50%,0);}',
+      '.dka-backup{margin-top:16px;padding:14px 12px 12px;border-radius:14px;border:1px solid rgba(229,193,108,.32);background:rgba(7,12,24,.58);}',
+      '.dka-backup-desc{margin:0 0 10px;font-size:11.5px;line-height:1.55;color:#94a3b8;}',
+      '.dka-backup-wide{display:block;width:100%;}',
+      '.dka-backup-out{display:block;width:100%;box-sizing:border-box;margin-top:9px;padding:10px 12px;border-radius:10px;border:1.5px solid rgba(255,226,133,.42);background:rgba(7,12,24,.86);color:#ffeab0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;line-height:1.45;word-break:break-all;resize:vertical;min-height:74px;}',
+      '.dka-backup-out[hidden]{display:none !important;}',
+      '.dka-backup-row{display:flex;gap:8px;margin-top:10px;align-items:stretch;}',
+      '.dka-backup-row .dka-input{flex:1;min-width:0;min-height:42px;font-size:12.5px;padding:0 11px;}',
+      '.dka-backup-load{flex:none;min-height:42px;padding:0 14px;white-space:nowrap;}',
+      '.dka-backup-msg{margin-top:10px;padding:9px 11px;border-radius:10px;font-size:12px;line-height:1.5;background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.32);color:#cbd5e1;}',
+      '.dka-backup-msg.is-ok{background:rgba(34,197,94,.14);border-color:rgba(74,222,128,.45);color:#bbf7d0;}',
+      '.dka-backup-msg.is-err{background:rgba(239,68,68,.14);border-color:rgba(248,113,113,.45);color:#fecaca;}',
+      '.dka-backup-msg[hidden]{display:none !important;}',
+      '.dka-backup-reload{width:100%;margin-top:10px;}',
+      '.dka-backup-reload[hidden]{display:none !important;}'
     ].join('\n');
     var s = document.createElement('style');
     s.id = STYLE_ID;
@@ -289,6 +303,216 @@
     if (m) m.hidden = true;
   }
 
+  /* ── #15 저장 백업 코드 (복사 / 불러오기) ─────────────────────────────── */
+  var BACKUP_PREFIX = 'DUNGKET_V1:';
+  var BACKUP_KEY_PREFIXES = ['ep_', 'epf_', 'dka_', 'dungket_', 'dk_'];
+
+  function isBackupKey(k) {
+    if (!k) return false;
+    var key = String(k);
+    for (var i = 0; i < BACKUP_KEY_PREFIXES.length; i++) {
+      if (key.indexOf(BACKUP_KEY_PREFIXES[i]) === 0) return true;
+    }
+    return false;
+  }
+
+  function listManagedKeys() {
+    var out = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && isBackupKey(k)) out.push(k);
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  function buildBackupCode() {
+    var list = listManagedKeys();
+    var keys = {};
+    var count = 0;
+    for (var i = 0; i < list.length; i++) {
+      try {
+        var v = localStorage.getItem(list[i]);
+        if (typeof v === 'string') { keys[list[i]] = v; count++; }
+      } catch (e) {}
+    }
+    if (!count) return { ok: false, error: '백업할 게임 저장 데이터가 아직 없어요. 게임을 조금 진행한 뒤 다시 시도해 주세요.' };
+    var payload = {
+      format: 'DUNGKET_BACKUP',
+      version: 1,
+      app: 'dungket',
+      createdAt: new Date().toISOString(),
+      keys: keys
+    };
+    var json = '';
+    try { json = JSON.stringify(payload); } catch (e) { return { ok: false, error: '백업 데이터를 만들지 못했어요.' }; }
+    var code = '';
+    try { code = BACKUP_PREFIX + btoa(unescape(encodeURIComponent(json))); }
+    catch (e2) { return { ok: false, error: '백업 코드를 인코딩하지 못했어요. (브라우저 저장 공간을 확인해 주세요)' }; }
+    return { ok: true, code: code, count: count };
+  }
+
+  function parseBackupCode(raw) {
+    var code = String(raw == null ? '' : raw).replace(/\s+/g, '');
+    if (!code) return { ok: false, error: '불러올 백업 코드를 붙여넣어 주세요.' };
+    if (code.indexOf(BACKUP_PREFIX) !== 0) {
+      return { ok: false, error: '백업 코드는 ' + BACKUP_PREFIX + ' 로 시작해야 해요. 코드를 빠짐없이 붙여넣었는지 확인해 주세요.' };
+    }
+    var b64 = code.slice(BACKUP_PREFIX.length);
+    if (!b64) return { ok: false, error: '백업 코드가 비어 있어요. 코드를 빠짐없이 붙여넣어 주세요.' };
+    var json = '';
+    try { json = decodeURIComponent(escape(atob(b64))); }
+    catch (e) { return { ok: false, error: '백업 코드를 해독하지 못했어요. 코드가 중간에 잘렸거나 다른 문자가 섞이지 않았는지 확인해 주세요.' }; }
+    var obj = null;
+    try { obj = JSON.parse(json); }
+    catch (e2) { return { ok: false, error: '백업 코드 안의 데이터가 손상됐어요. 코드를 다시 복사해 주세요.' }; }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+      return { ok: false, error: '백업 코드 형식이 올바르지 않아요.' };
+    }
+    var src = (obj.keys && typeof obj.keys === 'object' && !Array.isArray(obj.keys)) ? obj.keys : obj;
+    var keys = {};
+    var count = 0;
+    var hasSave = false;
+    var names = Object.keys(src);
+    for (var i = 0; i < names.length; i++) {
+      var k = names[i];
+      if (!isBackupKey(k)) continue;
+      var v = src[k];
+      if (typeof v !== 'string') {
+        if (v != null && typeof v === 'object') { try { v = JSON.stringify(v); } catch (e3) { v = null; } }
+        else if (v != null) v = String(v);
+      }
+      if (typeof v !== 'string') continue;
+      keys[k] = v;
+      count++;
+      if (k.indexOf('ep_') === 0) hasSave = true;
+    }
+    if (!count) return { ok: false, error: '게임 저장 데이터가 들어 있지 않은 코드예요.' };
+    if (!hasSave) return { ok: false, error: '둥켓몬 카드게임 저장 데이터(ep_ 항목)가 없는 코드예요.' };
+    return { ok: true, keys: keys, count: count, createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : '' };
+  }
+
+  function applyBackupKeys(keys) {
+    try {
+      // 현재 기기의 게임 관련 키를 모두 지우고 백업 내용으로 정확히 되돌린다.
+      var existing = listManagedKeys();
+      for (var i = 0; i < existing.length; i++) {
+        if (!Object.prototype.hasOwnProperty.call(keys, existing[i])) localStorage.removeItem(existing[i]);
+      }
+      var names = Object.keys(keys);
+      var written = 0;
+      for (var j = 0; j < names.length; j++) {
+        localStorage.setItem(names[j], keys[names[j]]);
+        written++;
+      }
+      return { ok: true, written: written };
+    } catch (e) {
+      return { ok: false, error: '브라우저 저장 공간에 쓰지 못했어요. (저장 권한·용량을 확인해 주세요)' };
+    }
+  }
+
+  function tryCopyText(text, textareaEl) {
+    return new Promise(function (resolve) {
+      var settled = false;
+      function finish(ok) { if (!settled) { settled = true; resolve(!!ok); } }
+      function legacy() {
+        if (!textareaEl) { finish(false); return; }
+        try {
+          textareaEl.focus();
+          textareaEl.select();
+          textareaEl.setSelectionRange(0, textareaEl.value.length);
+          var ok = false;
+          try { ok = document.execCommand ? document.execCommand('copy') : false; } catch (e2) { ok = false; }
+          finish(ok);
+        } catch (e) { finish(false); }
+      }
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).then(function () { finish(true); }).catch(function () { legacy(); });
+          setTimeout(function () { if (!settled) legacy(); }, 700);
+          return;
+        }
+      } catch (e) {}
+      legacy();
+    });
+  }
+
+  function backupSectionHTML() {
+    return '<div class="dka-backup" id="dka-backup">' +
+      '<div class="dka-sec-title">저장 백업 코드 <span>기기 이전 · 복구용</span></div>' +
+      '<p class="dka-backup-desc">카드·재화·칭호·출석 같은 진행 상황을 코드 하나로 복사해 둘 수 있어요. 다른 기기나 브라우저에서 이 코드를 불러오면 그대로 이어서 할 수 있어요.</p>' +
+      '<button type="button" class="dka-btn-sub dka-backup-wide" id="dka-backup-make">백업 코드 만들기 &amp; 복사</button>' +
+      '<textarea id="dka-backup-out" class="dka-backup-out" rows="3" readonly hidden placeholder="백업 코드가 여기에 표시돼요" aria-label="백업 코드"></textarea>' +
+      '<div class="dka-backup-row">' +
+        '<input id="dka-backup-in" class="dka-input" type="text" placeholder="DUNGKET_V1:... 코드 붙여넣기" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="불러올 백업 코드">' +
+        '<button type="button" class="dka-btn-sub dka-backup-load" id="dka-backup-load">불러오기</button>' +
+      '</div>' +
+      '<div class="dka-backup-msg" id="dka-backup-msg" hidden></div>' +
+      '<button type="button" class="dka-guest-btn dka-backup-reload" id="dka-backup-reload" hidden>새로고침해서 적용하기</button>' +
+    '</div>';
+  }
+
+  function wireBackupSection(card) {
+    var root = card.querySelector('#dka-backup');
+    if (!root) return;
+    var makeBtn = root.querySelector('#dka-backup-make');
+    var outEl = root.querySelector('#dka-backup-out');
+    var inEl = root.querySelector('#dka-backup-in');
+    var loadBtn = root.querySelector('#dka-backup-load');
+    var msgEl = root.querySelector('#dka-backup-msg');
+    var reloadBtn = root.querySelector('#dka-backup-reload');
+
+    function setMsg(type, text) {
+      if (!msgEl) return;
+      if (!text) { msgEl.hidden = true; msgEl.textContent = ''; msgEl.className = 'dka-backup-msg'; return; }
+      msgEl.hidden = false;
+      msgEl.className = 'dka-backup-msg' + (type === 'err' ? ' is-err' : (type === 'ok' ? ' is-ok' : ''));
+      msgEl.textContent = text;
+    }
+
+    if (makeBtn) {
+      makeBtn.addEventListener('click', function () {
+        safePlay('tap');
+        var built = buildBackupCode();
+        if (!built.ok) { setMsg('err', built.error); return; }
+        if (outEl) { outEl.hidden = false; outEl.value = built.code; }
+        if (reloadBtn) reloadBtn.hidden = true;
+        tryCopyText(built.code, outEl).then(function (copied) {
+          if (copied) setMsg('ok', '백업 코드를 만들었어요. ' + built.count + '개 항목 · ' + built.code.length + '자 — 클립보드에 복사됐어요!');
+          else setMsg('ok', '백업 코드를 만들었어요 (' + built.count + '개 항목). 아래 코드 상자를 눌러 전체 선택한 뒤 직접 복사해 주세요.');
+        });
+      });
+    }
+    if (outEl) {
+      outEl.addEventListener('click', function () {
+        try { outEl.focus(); outEl.select(); outEl.setSelectionRange(0, outEl.value.length); } catch (e) {}
+      });
+    }
+    if (loadBtn) {
+      loadBtn.addEventListener('click', function () {
+        safePlay('tap');
+        var parsed = parseBackupCode(inEl ? inEl.value : '');
+        if (!parsed.ok) { setMsg('err', parsed.error); return; }
+        var when = parsed.createdAt ? formatDate(parsed.createdAt) : '';
+        var question = '지금 저장된 게임 데이터를 백업 코드 내용(' + parsed.count + '개 항목' + (when ? ', ' + when + ' 백업' : '') + ')으로 덮어쓸까요?\n\n지금 진행 상황은 사라지고 백업 시점으로 돌아가요.';
+        var yes = true;
+        try { yes = window.confirm(question); } catch (e) { yes = true; }
+        if (!yes) { setMsg('', '불러오기를 취소했어요.'); return; }
+        var applied = applyBackupKeys(parsed.keys);
+        if (!applied.ok) { setMsg('err', applied.error); return; }
+        setMsg('ok', '백업 코드를 불러왔어요. ' + applied.written + '개 항목을 복원했어요. 아래 새로고침 버튼을 누르면 바로 적용돼요.');
+        if (reloadBtn) reloadBtn.hidden = false;
+      });
+    }
+    if (reloadBtn) {
+      reloadBtn.addEventListener('click', function () {
+        safePlay('tap');
+        try { location.reload(); } catch (e) {}
+      });
+    }
+  }
+
   function openLoginModal() {
     injectStyles();
     var m = ensureModal();
@@ -309,7 +533,8 @@
           '<div class="dka-note">진짜 Google OAuth 창을 띄우려면 <b>account.js</b> 상단의 <code>GOOGLE_CLIENT_ID</code>에 Client ID 1개만 넣으면 바로 켜져요!</div>'
       ) +
       '<div class="dka-divider">또는 지금 바로 체험하기</div>' +
-      '<button type="button" class="dka-guest-btn" id="dka-start-guest">이름 정하고 프로필 만들기</button>';
+      '<button type="button" class="dka-guest-btn" id="dka-start-guest">이름 정하고 프로필 만들기</button>' +
+      backupSectionHTML();
 
     card.querySelector('[data-dka-close]').addEventListener('click', closeModal);
     var fakeBtn = document.getElementById('dka-fake-google');
@@ -327,6 +552,7 @@
       openSetupModal(pendingGoogleUser, false);
     });
     if (hasClientId) mountGoogleButton();
+    wireBackupSection(card);
     m.hidden = false;
   }
 
@@ -496,7 +722,8 @@
       '<div class="dka-actions">' +
         '<button type="button" class="dka-btn-sub" id="dka-edit-btn">이름 · 아바타 변경</button>' +
         '<button type="button" class="dka-btn-danger" id="dka-logout-btn">로그아웃</button>' +
-      '</div>';
+      '</div>' +
+      backupSectionHTML();
 
     card.querySelector('[data-dka-close]').addEventListener('click', closeModal);
     card.querySelectorAll('[data-dka-equip]').forEach(function (btn) {
@@ -520,6 +747,7 @@
       showToast('로그아웃했어요.');
       openLoginModal();
     });
+    wireBackupSection(card);
     m.hidden = false;
   }
 

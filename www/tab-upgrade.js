@@ -779,6 +779,130 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- 중복 합성 추천 & 일괄 합성 (#8) ---------- */
+.upg-reco {
+  border-radius: 16px;
+  border: 1px solid rgba(255, 91, 127, .3);
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(255, 91, 127, .16), transparent 58%),
+    var(--u-surface);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.upg-reco-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.upg-reco-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--u-display);
+  font-weight: 800;
+  font-size: .96rem;
+  letter-spacing: -.01em;
+  min-width: 0;
+}
+.upg-reco-title b { color: #ff8ca5; font-weight: 800; }
+.upg-reco-title small { font-family: 'Pretendard', sans-serif; font-size: .7rem; font-weight: 600; color: var(--u-muted); }
+.upg-reco-ico { width: 16px; height: 16px; display: inline-flex; color: #ff5b7f; }
+.upg-reco-ico svg { width: 16px; height: 16px; display: block; }
+.upg-bulk-btn {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 48px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  border: 0;
+  background: linear-gradient(180deg, #ff7d99 0%, #ff4d73 100%);
+  color: #2a0811;
+  font-family: var(--u-display);
+  font-weight: 800;
+  font-size: .86rem;
+  box-shadow: 0 6px 16px rgba(255, 77, 115, .3), inset 0 1px 0 rgba(255, 255, 255, .35);
+  white-space: nowrap;
+}
+.upg-bulk-btn:active { transform: scale(.97); }
+.upg-bulk-main { display: inline-flex; align-items: center; gap: 4px; }
+.upg-bulk-main svg { width: 13px; height: 13px; display: block; }
+.upg-bulk-sub { font-family: 'Pretendard', sans-serif; font-size: .64rem; font-weight: 700; opacity: .78; font-variant-numeric: tabular-nums; }
+
+.upg-reco-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.upg-reco-row::-webkit-scrollbar { display: none; }
+@media (min-width: 660px) { .upg-reco-row { flex-wrap: wrap; overflow-x: visible; } }
+.upg-reco-item {
+  flex: 0 0 auto;
+  width: 108px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--u-border);
+  background: rgba(255, 255, 255, .03);
+}
+.upg-reco-cardart { width: 100%; border-radius: 8px; overflow: hidden; pointer-events: none; }
+.upg-reco-cardart > * { width: 100%; }
+.upg-reco-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.upg-reco-name { font-size: .68rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upg-reco-lv { font-size: .62rem; font-weight: 700; color: var(--u-gold-bright); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.upg-reco-lv em { font-style: normal; color: var(--u-muted); font-weight: 600; margin-left: 3px; }
+.upg-reco-go {
+  min-height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 91, 127, .5);
+  background: rgba(255, 91, 127, .14);
+  color: #ffd0da;
+  font-weight: 800;
+  font-size: .76rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.upg-reco-go small { font-size: .58rem; font-weight: 700; opacity: .75; }
+.upg-reco-go:active { transform: scale(.95); background: rgba(255, 91, 127, .28); }
+
+.upg-bulk-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(116, 185, 139, .38);
+  background: rgba(116, 185, 139, .1);
+}
+.upg-bulk-result-ico {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(116, 185, 139, .28);
+  color: #9fe0b4;
+  font-size: .72rem;
+  font-weight: 900;
+}
+.upg-bulk-result-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.upg-bulk-result-txt b { font-size: .82rem; font-weight: 800; color: #b9ecd0; }
+.upg-bulk-result-txt small { font-size: .7rem; line-height: 1.5; color: var(--u-muted); overflow-wrap: anywhere; }
+
 /* ---------- 키프레임 ---------- */
 @keyframes upg-swap {
   0% { opacity: .6; transform: translateY(4px); }
@@ -843,6 +967,7 @@
   var upgrading = false;
   var panelPulse = false;
   var pendingFx = null;
+  var bulkSummary = null;   // 마지막 전체 일괄 합성 결과 요약 (#8)
 
   function later(fn, ms) {
     var id = setTimeout(function () {
@@ -1036,6 +1161,103 @@
     heart: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.7-9.3-9.2C1.4 8.3 3.4 5 6.9 5c2 0 3.7 1 4.4 2.4.4.8.8.8 1.4 0C13.4 6 15.1 5 17.1 5c3.5 0 5.5 3.3 4.2 6.8C19.5 16.3 12 21 12 21z"/></svg>',
     bolt: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2.8L5.4 13.6h5.1l-1 7.6 8.1-11.2h-5.2z"/></svg>'
   };
+
+  /* ----- 중복 합성 자동 추천 (#8) ----- */
+  // 보유 2장 이상 + 최대 레벨 미만 + 지금 당장 합성 가능(canUpgrade)한 몬스터 카드
+  function combineCandidates() {
+    var st = state();
+    var maxLevel = Math.max(1, num(cfg().MAX_LEVEL, 5));
+    var list = ownedMonsters();
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var card = list[i];
+      if (!card) continue;
+      var count = getCount(card.id);
+      if (count < 2) continue;
+      var level = getLevel(card.id);
+      if (level >= maxLevel) continue;
+      var cost = null;
+      try { if (st && typeof st.getUpgradeCost === 'function') cost = st.getUpgradeCost(card.id); } catch (e) { cost = null; }
+      if (!cost || !cost.canUpgrade) continue;
+      var ops = Math.min(count - 1, maxLevel - level);
+      if (ops <= 0) continue;
+      out.push({
+        card: card, id: String(card.id), cardId: card.id, count: count,
+        level: level, maxLevel: maxLevel, nextLevel: level + 1,
+        ops: ops, coin: Math.max(0, num(cost.coins, 100))
+      });
+    }
+    out.sort(function (a, b) {
+      var ra = rarityRank(a.card.rarity), rb = rarityRank(b.card.rarity);
+      if (rb !== ra) return rb - ra;
+      if (b.ops !== a.ops) return b.ops - a.ops;
+      if (a.level !== b.level) return a.level - b.level;
+      return String(a.id).localeCompare(String(b.id));
+    });
+    return out;
+  }
+
+  function recoSectionHTML(cands) {
+    if (!cands || !cands.length) return '';
+    var totalOps = 0, totalCoins = 0;
+    var items = '';
+    for (var i = 0; i < cands.length; i++) {
+      var c = cands[i];
+      totalOps += c.ops;
+      totalCoins += c.ops * c.coin;
+      var toLv = Math.min(c.maxLevel, c.level + c.ops);
+      var name = (c.card && c.card.name) || '몬스터';
+      items +=
+        '<div class="upg-reco-item" data-card-id="' + esc(c.id) + '">' +
+          '<div class="upg-reco-cardart" aria-hidden="true">' + cardHTML(c.card, { owned: true, level: c.level, count: c.count, compact: true }) + '</div>' +
+          '<div class="upg-reco-meta">' +
+            '<span class="upg-reco-name">' + esc(name) + '</span>' +
+            '<span class="upg-reco-lv">Lv.' + c.level + ' → Lv.' + toLv + '<em>' + (c.ops > 1 ? '최대 ' + c.ops + '회' : '중복 1장') + '</em></span>' +
+          '</div>' +
+          '<button type="button" class="upg-reco-go" data-upg-action="quick-upgrade" data-card-id="' + esc(c.id) + '" aria-label="' + esc(name + ' 중복 합성으로 Lv.' + c.nextLevel + ' 강화') + '">합성 <small>' + fmt(c.coin) + '코인</small></button>' +
+        '</div>';
+    }
+    return (
+      '<section class="upg-reco" aria-label="중복 합성 추천">' +
+        '<div class="upg-reco-head">' +
+          '<h2 class="upg-reco-title">' +
+            '<span class="upg-reco-ico" aria-hidden="true">' + ICON.heart + '</span>' +
+            '<span>합성 가능 <b>' + cands.length + '종</b></span>' +
+            '<small>중복 합성 가능 카드를 모았어요</small>' +
+          '</h2>' +
+          '<button type="button" class="upg-bulk-btn" data-upg-action="bulk-upgrade" aria-label="합성 가능한 카드 전체 일괄 합성">' +
+            '<span class="upg-bulk-main">' + ICON.bolt + ' 전체 일괄 합성</span>' +
+            '<span class="upg-bulk-sub">' + cands.length + '종 · ' + totalOps + '회 · ' + fmt(totalCoins) + '코인</span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="upg-reco-row">' + items + '</div>' +
+      '</section>'
+    );
+  }
+
+  function bulkResultHTML() {
+    if (!bulkSummary) return '';
+    var s = bulkSummary;
+    var detail = [];
+    if (s.maxed) detail.push('MAX 달성 ' + s.maxed + '종');
+    if (s.coins) detail.push('코인 ' + fmt(s.coins) + ' 사용');
+    if (s.trimmed) detail.push('덱 초과분 ' + s.trimmed + '장 자동 정리');
+    var listTxt = '';
+    if (s.items && s.items.length) {
+      var shown = s.items.slice(0, 4);
+      listTxt = shown.join(', ') + (s.items.length > shown.length ? ' 외 ' + (s.items.length - shown.length) + '종' : '');
+    }
+    return (
+      '<div class="upg-bulk-result" role="status">' +
+        '<span class="upg-bulk-result-ico" aria-hidden="true">✓</span>' +
+        '<span class="upg-bulk-result-txt">' +
+          '<b>' + s.kinds + '종 · ' + s.ops + '회 합성 완료</b>' +
+          (detail.length ? '<small>' + esc(detail.join(' · ')) + '</small>' : '') +
+          (listTxt ? '<small>' + esc(listTxt) + '</small>' : '') +
+        '</span>' +
+      '</div>'
+    );
+  }
 
   /* ============================ HTML 조각 ============================ */
   function resourcesHTML(dust, coins) {
@@ -1234,7 +1456,7 @@
     if (!sel) sel = list.length ? list[0] : null;
     selectedKey = sel ? String(sel.id) : null;
 
-    var html = '<div class="upg-wrap">' + resourcesHTML(cur.dust, cur.coins);
+    var html = '<div class="upg-wrap">' + resourcesHTML(cur.dust, cur.coins) + recoSectionHTML(combineCandidates()) + bulkResultHTML();
 
     if (!sel) {
       html +=
@@ -1372,6 +1594,128 @@
     if (isActiveRoot()) draw();
   }
 
+  /* ----- 자동 추천 원터치 합성 / 전체 일괄 합성 (#8) ----- */
+  function doQuickUpgrade(cardId) {
+    if (upgrading) return;
+    if (cardId == null) return;
+    var st = state();
+    var card = findCard(cardId);
+    if (!card) return;
+    if (!st || typeof st.upgradeCard !== 'function') {
+      play('tap');
+      uiToast('지금은 강화 기능을 사용할 수 없어요.');
+      return;
+    }
+    var info = upgradeInfo(card);
+    if (info.isMax) { play('tap'); uiToast('이미 최대 레벨이에요!'); return; }
+    if (!info.canAct) { play('tap'); uiToast(info.reasonText || '지금은 강화할 수 없어요.'); return; }
+
+    upgrading = true;
+    suppressChange = true;
+    var res;
+    try {
+      res = st.upgradeCard(card.id);
+    } catch (e) {
+      if (window.console) console.error('[upgrade]', e);
+      res = { ok: false, reason: 'error' };
+    }
+    if (res && typeof res.then === 'function') {
+      res.then(function (r) { selectedKey = String(card.id); panelPulse = true; handleUpgradeResult(r, card); })
+        .catch(function (e) {
+          if (window.console) console.error('[upgrade]', e);
+          upgrading = false; suppressChange = false;
+          uiToast('강화 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.');
+          if (isActiveRoot()) draw();
+        });
+      return;
+    }
+    selectedKey = String(card.id);
+    panelPulse = true;
+    handleUpgradeResult(res, card);
+  }
+
+  function runBulkUpgrade() {
+    if (upgrading) return;
+    var st = state();
+    if (!st || typeof st.upgradeCard !== 'function' || typeof st.getUpgradeCost !== 'function') {
+      play('tap');
+      uiToast('지금은 강화 기능을 사용할 수 없어요.');
+      return;
+    }
+    var cands = combineCandidates();
+    if (!cands.length) {
+      play('tap');
+      uiToast('지금 일괄 합성할 수 있는 중복 카드가 없어요.');
+      return;
+    }
+    var maxLevel = Math.max(1, num(cfg().MAX_LEVEL, 5));
+    upgrading = true;
+    suppressChange = true;
+    var totalOps = 0, kinds = 0, trimmed = 0, coins = 0, maxed = 0, failed = 0;
+    var reached = [];
+    // state.js의 upgradeCard를 그대로 반복 호출 → 100코인 + 중복 1장 규칙, trimmedFromDeck 자동 정리 규칙도 그대로 따름
+    for (var i = 0; i < cands.length; i++) {
+      var c = cands[i];
+      var ops = 0, lastLevel = c.level, guard = 0, wasTrim = false;
+      while (guard++ < 50) {
+        var cost = null;
+        try { cost = st.getUpgradeCost(c.cardId); } catch (e) { cost = null; }
+        if (!cost || !cost.canUpgrade) break;
+        var res = null;
+        try { res = st.upgradeCard(c.cardId); } catch (e) { res = null; }
+        if (!res || !res.ok) { failed++; break; }
+        ops++;
+        totalOps++;
+        coins += Math.max(0, num(res.cost && res.cost.coins, 0));
+        lastLevel = Math.max(lastLevel, num(res.newLevel, lastLevel + 1));
+        if (res.trimmedFromDeck) { trimmed++; wasTrim = true; }
+      }
+      if (ops > 0) {
+        kinds++;
+        if (lastLevel >= maxLevel) maxed++;
+        reached.push({
+          id: String(c.cardId),
+          name: (c.card && c.card.name) || '몬스터',
+          from: c.level, to: lastLevel, ops: ops, trimmed: wasTrim
+        });
+      }
+    }
+    upgrading = false;
+    suppressChange = false;
+
+    if (!totalOps) {
+      play('tap');
+      uiToast('지금 일괄 합성할 수 있는 중복 카드가 없어요.');
+      if (isActiveRoot()) draw();
+      return;
+    }
+
+    reached.sort(function (a, b) {
+      if (b.to !== a.to) return b.to - a.to;
+      if (b.ops !== a.ops) return b.ops - a.ops;
+      return String(a.name).localeCompare(String(b.name), 'ko');
+    });
+    var items = [];
+    for (var r = 0; r < reached.length; r++) {
+      items.push(reached[r].name + ' Lv.' + reached[r].from + '→Lv.' + reached[r].to + (reached[r].ops > 1 ? ' ×' + reached[r].ops : ''));
+    }
+    bulkSummary = {
+      kinds: kinds, ops: totalOps, maxed: maxed, coins: coins, trimmed: trimmed, failed: failed,
+      items: items, at: Date.now()
+    };
+
+    selectedKey = reached[0].id;
+    panelPulse = true;
+    pendingFx = { newLevel: reached[0].to };
+    play('upgrade');
+    if (maxed > 0) later(function () { play('rare'); }, 400);
+
+    var toastMsg = '전체 일괄 합성 완료! ' + kinds + '종 · ' + totalOps + '회 합성';
+    if (trimmed > 0) toastMsg += ' · 덱 초과분 ' + trimmed + '장 자동 정리';
+    uiToast(toastMsg);
+    if (isActiveRoot()) draw();
+  }
+
   function runUpgradeFx(fx) {
     if (!rootEl) return;
     var panel = rootEl.querySelector('.upg-panel');
@@ -1490,6 +1834,8 @@
     if (act === 'select') onSelect(t.getAttribute('data-card-id'));
     else if (act === 'sort') onSort(t.getAttribute('data-sort'));
     else if (act === 'upgrade') doUpgrade();
+    else if (act === 'quick-upgrade') doQuickUpgrade(t.getAttribute('data-card-id'));
+    else if (act === 'bulk-upgrade') runBulkUpgrade();
     else if (act === 'go-gacha') { play('tap'); goTab('gacha'); }
   }
 
@@ -1511,6 +1857,7 @@
     suppressChange = false;
     pendingFx = null;
     panelPulse = false;
+    bulkSummary = null;
 
     ensureStyles();
 

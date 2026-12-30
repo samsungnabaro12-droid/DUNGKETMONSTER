@@ -276,7 +276,8 @@
     result: null,             // { won, reason, ai, rewards }
     fx: null,                 // { lunge, shake, ko, popups:[{uid,text,kind}] }
     suppressClick: 0,
-    drag: null
+    drag: null,
+    trashSide: null           // 'player' | 'ai' | null — open trash(discard) viewer
   };
   var uidCounter = 1;
 
@@ -607,6 +608,88 @@
     if (b.log.length > 40) b.log.pop();
   }
 
+  /* ======================================================================
+   *  Pocket-style gimmicks: trash / energy boost / bench shield / KO points
+   *  + live damage log helpers
+   * ====================================================================== */
+  var BENCH_PROTECTED = true; // bench monsters are shielded from basic-attack splash damage
+  var SHIELD_SVG = '<svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8-7 10-4-2-7-5.4-7-10V6l7-3z"/></svg>';
+  var TRASH_SVG = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l1 13h9l1-13"/><path d="M10 11v6M14 11v6"/></svg>';
+
+  function getBattleStats(b) {
+    if (!b) return null;
+    if (!b.stats || typeof b.stats !== 'object') b.stats = { dmgByCard: {}, totalDmg: 0, hits: 0, bestHit: 0, bestHitName: '' };
+    if (!b.stats.dmgByCard || typeof b.stats.dmgByCard !== 'object') b.stats.dmgByCard = {};
+    return b.stats;
+  }
+
+  /* 내 카드별 누적 데미지 / 공격 횟수 / 최고 한 방 기록 */
+  function recordDamageDealt(card, hit, dealt, kos) {
+    var b = S.B;
+    var st = getBattleStats(b);
+    if (!st || !card) return;
+    var id = card.id || card.name || 'unknown';
+    var e = st.dmgByCard[id];
+    if (!e) {
+      e = st.dmgByCard[id] = {
+        id: id,
+        name: card.name || '둥켓몬',
+        element: card.element || 'colorless',
+        total: 0,
+        hits: 0,
+        best: 0,
+        kos: 0
+      };
+    }
+    var d = Math.max(0, num(dealt, 0));
+    var h = Math.max(0, num(hit, 0));
+    e.total += d;
+    e.hits += 1;
+    if (h > e.best) e.best = h;
+    if (kos) e.kos += 1;
+    st.totalDmg += d;
+    st.hits += 1;
+    if (h > st.bestHit) { st.bestHit = h; st.bestHitName = e.name; }
+  }
+
+  function summarizeDamage(b) {
+    var st = getBattleStats(b) || { dmgByCard: {}, totalDmg: 0, hits: 0, bestHit: 0, bestHitName: '' };
+    var list = [];
+    for (var k in st.dmgByCard) {
+      if (Object.prototype.hasOwnProperty.call(st.dmgByCard, k)) list.push(st.dmgByCard[k]);
+    }
+    list.sort(function (a, c) { return (c.total - a.total) || (c.best - a.best) || (c.hits - a.hits); });
+    var pTurns = b ? Math.max(1, num(b.playerTurnCount, 1)) : 1;
+    return {
+      cards: list,
+      mvp: list.length ? list[0] : null,
+      totalDmg: num(st.totalDmg, 0),
+      hits: num(st.hits, 0),
+      bestHit: num(st.bestHit, 0),
+      bestHitName: st.bestHitName || '',
+      perTurn: st.hits ? Math.round(num(st.totalDmg, 0) / pTurns) : 0,
+      turns: b ? num(b.turnNo, 0) : 0,
+      points: b ? { player: num(b.player.points, 0), ai: num(b.aiSide.points, 0) } : { player: 0, ai: 0 },
+      koCount: b ? { player: num(b.koCount && b.koCount.player, 0), ai: num(b.koCount && b.koCount.ai, 0) } : { player: 0, ai: 0 }
+    };
+  }
+
+  /* 에너지 부스트: 추가 에너지 1개 부착 + 시각 연출 + 로그 */
+  function attachBonusEnergy(actor, inst, source) {
+    var b = S.B;
+    if (!b || b.over || !inst) return false;
+    var side = actor === 'player' ? b.player : b.aiSide;
+    inst.energy.push(side.energyType);
+    b.energyBoosts = num(b.energyBoosts, 0) + 1;
+    addLog(b, '⚡ ' + (actor === 'ai' ? '상대 ' : '') + '에너지 부스트! ' + inst.card.name + '에 ' + elEmoji(side.energyType) + ' 에너지 +1 (' + inst.energy.length + ')' + (source ? ' · ' + source : ''));
+    audio('coin');
+    S.fx = {
+      popups: [{ uid: inst.uid, text: '+E 부스트!', kind: 'boost' }],
+      energyRing: { uid: inst.uid, color: elColor(side.energyType), boost: true }
+    };
+    return true;
+  }
+
   function drawOpeningHand(side) {
     var hand = [];
     for (var tries = 0; tries < 40; tries++) {
@@ -694,7 +777,10 @@
       player: { deck: [], hand: [], active: null, bench: [], points: 0, discard: [], energyType: pEnergy, energyOrb: 0 },
       aiSide: { deck: [], hand: [], active: null, bench: [], points: 0, discard: [], energyType: aEnergy, energyOrb: 0 },
       log: [],
-      flags: { energyUsed: false, supporterUsed: false, attacked: false }
+      flags: { energyUsed: false, supporterUsed: false, attacked: false },
+      koCount: { player: 0, ai: 0 },          // 기절 카운터 (player = 내가 기절시킨 수)
+      energyBoosts: 0,                          // 에너지 부스트 발동 횟수
+      stats: { dmgByCard: {}, totalDmg: 0, hits: 0, bestHit: 0, bestHitName: '' }
     };
 
     b.player.deck = shuffle(pCards.map(function (c) { return newInst(c, 'player'); }));
@@ -713,6 +799,7 @@
     S.fx = null;
     S.result = null;
     S.drag = null;
+    S.trashSide = null;
 
     addLog(b, '️ ' + ai.name + '와(과)의 배틀 시작! (상대 에너지 ' + elEmoji(aEnergy) + ')');
     if (pa) addLog(b, pa.card.name + '을(를) 필드에 내보냈다!');
@@ -1253,10 +1340,8 @@
 
     if (spec.type === 'energy') {
       if (!side.active) return fail('에너지를 부착할 몬스터가 없어요');
-      side.active.energy.push(side.energyType);
       consume();
-      addLog(b, 'E ' + who + card.name + ' → ' + side.active.card.name + ' 에너지 +1 (' + side.active.energy.length + ')');
-      if (isPlayer) { audio('coin'); S.fx = { popups: [{ uid: side.active.uid, text: '+E', kind: 'energy' }], energyRing: { uid: side.active.uid, color: elColor(side.energyType) } }; }
+      attachBonusEnergy(actor, side.active, card.name);
       return { ok: true, used: true };
     }
 
@@ -1297,10 +1382,11 @@
   }
 
   function applyAttackSideEffect(att, def, atk, actor) {
+    var res = { benchBlocked: false, benchIds: [], boostFx: null };
     var txt = String((atk && (atk.effect || atk.effectText)) || '');
-    if (!txt) return;
+    if (!txt) return res;
     var b = S.B;
-    if (!b) return;
+    if (!b) return res;
     if (/회복|heal/i.test(txt)) {
       var hm = txt.match(/(\d+)/);
       var amt = hm ? parseInt(hm[1], 10) : 0;
@@ -1319,6 +1405,28 @@
       var dn = dm ? Math.min(3, parseInt(dm[1], 10)) : 1;
       if (dn > 0) drawCards(actor, dn, true);
     }
+    // 에너지 부스트: 공격 효과로 에너지를 추가 부착 (예: "에너지 부착")
+    if (/에너지\s*(부착|충전|회복|boost)|에너지\s*\+1|energy\s*(boost|attach)/i.test(txt) && !/(상대|떼|제거|버리|폐기)/.test(txt)) {
+      attachBonusEnergy(actor, att, (atk && atk.name) || '기술 효과');
+      res.boostFx = S.fx;
+    }
+    // 벤치 스플래시(예: "벤치 10") → 벤치 보호 필드가 기본 공격 스플래시 피해를 막아준다
+    var bm = txt.match(/벤치\s*(\d+)/);
+    if (bm) {
+      var splash = parseInt(bm[1], 10) || 0;
+      var foeSide = actor === 'player' ? b.aiSide : b.player;
+      if (splash > 0 && foeSide && foeSide.bench && foeSide.bench.length) {
+        res.benchBlocked = true;
+        for (var bi = 0; bi < foeSide.bench.length; bi++) res.benchIds.push(foeSide.bench[bi].uid);
+        if (BENCH_PROTECTED) {
+          addLog(b, '🛡 벤치 보호 필드 발동! 벤치 스플래시 ' + splash + ' 피해 무효');
+        } else {
+          for (var bj = 0; bj < foeSide.bench.length; bj++) foeSide.bench[bj].damage += splash;
+          addLog(b, '벤치 스플래시! 벤치에 ' + splash + ' 데미지');
+        }
+      }
+    }
+    return res;
   }
 
   function pickPromoteIndex(side) {
@@ -1366,23 +1474,43 @@
     var dmg = calcAttackDamage(att, def, atk);
     var victimKey = isPlayer ? 'ai' : 'player';
     att.nextAttackBonus = 0;
+    var atkEl = attackElementOf(att, atk);
+    var isCrit = !!(dmg.weak || dmg.extra);
+    var isBig = dmg.total >= BIG_HIT_THRESHOLD;
 
     addLog(b, (isPlayer ? '️ ' : ' 상대 ') + att.card.name + '의 ' + (atk.name || '공격') + '! → ' + def.card.name + '에 ' + dmg.total + ' 데미지' + (dmg.weak ? ' (약점 +20!)' : '') + (dmg.extra ? ' (+' + dmg.extra + ')' : ''));
     var willKO = (hpLeft(def) - dmg.total) <= 0;
-    var heavyHit = !!(dmg.weak || dmg.extra || willKO || (att.card && att.card.isEx) || (def.card && def.card.isEx));
-    S.fx = { lunge: att.uid };
+    var heavyHit = !!(dmg.weak || dmg.extra || isBig || willKO || (att.card && att.card.isEx) || (def.card && def.card.isEx));
+    S.fx = { lunge: att.uid, atkAura: { uid: att.uid, element: atkEl } };
     audio('hit');
     paint();
 
     later(400, function () {
+      var dealt = Math.min(dmg.total, hpLeft(def));
       def.damage += dmg.total;
-      applyAttackSideEffect(att, def, atk, actor);
-      var popups = [{ uid: def.uid, text: '-' + dmg.total, kind: dmg.weak ? 'weak' : 'dmg' }];
+      var sideRes = applyAttackSideEffect(att, def, atk, actor) || {};
+      if (isPlayer) recordDamageDealt(att.card, dmg.total, dealt, willKO);
+      var popups = [{ uid: def.uid, text: '-' + dmg.total, kind: dmg.weak ? 'weak' : (isBig ? 'big' : 'dmg') }];
       if (dmg.weak) popups.push({ uid: def.uid, text: '약점! +20', kind: 'crit', sub: 'CRITICAL!' });
       if (dmg.extra) popups.push({ uid: def.uid, text: '강화 +' + dmg.extra, kind: 'buff' });
-      S.fx = { shake: def.uid, heavy: heavyHit, popups: popups };
+      if (sideRes.benchBlocked && sideRes.benchIds && sideRes.benchIds.length) {
+        for (var sb = 0; sb < sideRes.benchIds.length; sb++) popups.push({ uid: sideRes.benchIds[sb], text: '보호!', kind: 'shield' });
+      }
+      if (sideRes.boostFx && sideRes.boostFx.popups) popups = popups.concat(sideRes.boostFx.popups);
+      S.fx = {
+        shake: def.uid,
+        heavy: heavyHit,
+        big: isBig,
+        critFlash: isCrit || isBig,
+        atkFx: { uid: def.uid, element: atkEl },
+        boardShake: (isBig || isCrit || willKO) ? 'heavy' : null,
+        shieldBlockSide: sideRes.benchBlocked ? victimKey : null,
+        energyRing: sideRes.boostFx ? sideRes.boostFx.energyRing : null,
+        popups: popups
+      };
+      if (isCrit || isBig) audio('crit');
       paint();
-      var holdMs = (dmg.weak || dmg.extra) ? 640 : 430;
+      var holdMs = (dmg.weak || dmg.extra || isBig) ? 640 : 430;
       later(holdMs, function () {
         if (hpLeft(def) <= 0) {
           resolveKO(actor, victimKey, function () { finishAfterAttack(actor); });
@@ -1410,16 +1538,27 @@
     if (!victim) { done(); return; }
     var isEx = !!victim.card.isEx;
     var pts = isEx ? 2 : 1;
+    var curPts = attackerIsPlayer ? num(b.player.points, 0) : num(b.aiSide.points, 0);
+    var projPts = Math.min(WIN_POINTS, curPts + pts);
+    var whoLabel = attackerIsPlayer ? '내' : '상대';
 
-    S.fx = { ko: victim.uid, boardShake: 'heavy', popups: [{ uid: victim.uid, text: isEx ? 'EX KO!' : 'KO!', kind: 'ko' }] };
+    S.fx = {
+      ko: victim.uid,
+      boardShake: 'heavy',
+      critFlash: true,
+      koBanner: { text: isEx ? 'EX KO!' : 'KO!', pts: pts, isEx: isEx, who: attackerIsPlayer ? 'player' : 'ai', score: projPts },
+      popups: [{ uid: victim.uid, text: isEx ? 'EX KO!' : 'KO!', kind: 'ko' }]
+    };
     audio('ko');
-    addLog(b, ' ' + (victimSideKey === 'ai' ? '상대 ' : '내 ') + victim.card.name + ' 기절!' + (isEx ? ' (EX +2포인트)' : ' (+1포인트)'));
+    addLog(b, ' ' + (victimSideKey === 'ai' ? '상대 ' : '내 ') + victim.card.name + ' 기절!' + (isEx ? ' (EX +2포인트)' : ' (+1포인트)') + ' · ' + whoLabel + ' ' + projPts + '/' + WIN_POINTS + '점');
     paint();
 
     later(540, function () {
       victimSide.active = null;
       victimSide.discard.push(victim);
-      if (attackerIsPlayer) b.player.points += pts; else b.aiSide.points += pts;
+      if (!b.koCount) b.koCount = { player: 0, ai: 0 };
+      if (attackerIsPlayer) { b.player.points += pts; b.koCount.player = num(b.koCount.player, 0) + 1; }
+      else { b.aiSide.points += pts; b.koCount.ai = num(b.koCount.ai, 0) + 1; }
 
       if (b.player.points >= WIN_POINTS) { endBattle(true, isEx ? 'EX 기절 +2포인트 · 3포인트 달성!' : '3포인트 달성!'); return; }
       if (b.aiSide.points >= WIN_POINTS) { endBattle(false, '상대 3포인트 달성...'); return; }
@@ -1613,10 +1752,11 @@
     b.over = true;
     b.token++;
     b.busy = false;
-    S.sheet = null; S.armedEnergy = false; S.pending = null; S.fx = null; S.surrenderAsk = false;
+    S.sheet = null; S.armedEnergy = false; S.pending = null; S.fx = null; S.surrenderAsk = false; S.trashSide = null;
 
     var ai = b.ai || {};
     var rewards = won ? normalizeRewards(ai.rewards) : { coins: 0, tickets: 0, dust: 0 };
+    var summary = summarizeDamage(b);
 
     var before = currencySnap();
     var recorded = false;
@@ -1637,7 +1777,7 @@
     }
     refreshHeader();
 
-    S.result = { won: !!won, reason: reason || '', ai: ai, rewards: rewards };
+    S.result = { won: !!won, reason: reason || '', ai: ai, rewards: rewards, summary: summary };
     S.screen = 'result';
     audio(won ? 'win' : 'lose');
     paint();
@@ -1659,6 +1799,7 @@
     S.pending = null;
     S.surrenderAsk = false;
     S.fx = null;
+    S.trashSide = null;
     paint();
   }
 
@@ -1776,6 +1917,10 @@
           '<li> 아이템은 자유롭게, 서포터는 한 턴에 1장까지만 사용할 수 있어요.</li>' +
           '<li> 약점 속성 공격은 +20 데미지! 내 몬스터를 탭하면 공격/후퇴를 선택할 수 있어요.</li>' +
           '<li> 상대를 기절시키면 1포인트 (EX는 2포인트). 먼저 3포인트 또는 상대 필드 전멸 시 승리!</li>' +
+          '<li> 벤치의 둥켓몬은 <b>보호 필드</b> 덕분에 기본 공격 스플래시 피해를 받지 않아요. (벤치 카드의 보호 배지)</li>' +
+          '<li> 에너지 부스트 효과(서포터/기술)로 에너지를 추가로 부착하면 전용 연출과 로그가 표시돼요.</li>' +
+          '<li> 기절·사용·진화로 묻힌 카드는 <b>트래시</b>에 쌓여요. 배틀 화면의 <b>트래시 N</b> 배지를 탭하면 최근 목록을 볼 수 있어요.</li>' +
+          '<li> 내 카드별 누적 데미지·최고 한 방·공격 횟수는 배틀 중 실시간으로, 결과 화면엔 MVP와 함께 정리돼요.</li>' +
         '</ul>' +
       '</details>' +
       '</div>';
@@ -1787,8 +1932,147 @@
   function pipsHTML(points) {
     var out = '<span class="btl-piprow">';
     for (var i = 0; i < WIN_POINTS; i++) out += '<i class="btl-pip' + (i < points ? ' is-on' : '') + '"></i>';
-    out += '</span><span class="btl-pts">' + Math.min(points, WIN_POINTS) + '/' + WIN_POINTS + '</span>';
+    out += '</span><span class="btl-pts' + (points > 0 ? ' is-scored' : '') + '">' + Math.min(points, WIN_POINTS) + '/' + WIN_POINTS + '점</span>';
     return out;
+  }
+
+  /* ---- 공격 속성별 타격 이펙트 ---- */
+  var BIG_HIT_THRESHOLD = 80;
+  var ATK_FX = {
+    fire:      { core: 1, ring: 0, wave: 0, slash: 0, bolt: 0, pcls: 'ember', n: 9,  colors: ['#f97316', '#fbbf24', '#ef4444', '#fde68a'], spread: 42, up: 16 },
+    water:     { core: 1, ring: 0, wave: 2, slash: 0, bolt: 0, pcls: 'dot',   n: 9,  colors: ['#38bdf8', '#7dd3fc', '#0ea5e9', '#e0f2fe'], spread: 44, up: 0 },
+    grass:     { core: 1, ring: 0, wave: 0, slash: 2, bolt: 0, pcls: 'leaf',  n: 7,  colors: ['#4ade80', '#22c55e', '#a3e635', '#bbf7d0'], spread: 42, up: 0 },
+    lightning: { core: 1, ring: 1, wave: 0, slash: 0, bolt: 1, pcls: 'spark', n: 8,  colors: ['#facc15', '#fde047', '#fef9c3', '#f59e0b'], spread: 50, up: 0 },
+    dark:      { core: 1, ring: 0, wave: 2, slash: 0, bolt: 0, pcls: 'dot',   n: 8,  colors: ['#a855f7', '#7c3aed', '#4c1d95', '#c084fc'], spread: 46, up: 0 },
+    psychic:   { core: 1, ring: 3, wave: 0, slash: 0, bolt: 0, pcls: 'dot',   n: 5,  colors: ['#e879f9', '#f472b6', '#c084fc', '#fbcfe8'], spread: 36, up: 0 },
+    fighting:  { core: 1, ring: 2, wave: 0, slash: 1, bolt: 0, pcls: 'spark', n: 8,  colors: ['#fb923c', '#f87171', '#fde68a', '#fff7ed'], spread: 48, up: 0 },
+    metal:     { core: 1, ring: 1, wave: 0, slash: 0, bolt: 0, pcls: 'spark', n: 10, colors: ['#e2e8f0', '#94a3b8', '#f8fafc', '#cbd5e1'], spread: 50, up: 0 },
+    dragon:    { core: 1, ring: 0, wave: 2, slash: 1, bolt: 0, pcls: 'ember', n: 8,  colors: ['#f59e0b', '#fbbf24', '#7c3aed', '#fde68a'], spread: 48, up: 12 },
+    fairy:     { core: 1, ring: 1, wave: 0, slash: 0, bolt: 0, pcls: 'star',  n: 9,  colors: ['#f9a8d4', '#fbcfe8', '#ffffff', '#f0abfc'], spread: 46, up: 0 },
+    colorless: { core: 1, ring: 1, wave: 0, slash: 0, bolt: 0, pcls: 'spark', n: 6,  colors: ['#ffffff', '#e2e8f0', '#cbd5e1', '#f8fafc'], spread: 44, up: 0 }
+  };
+  var BOLT_SVG = '<svg viewBox="0 0 44 92" aria-hidden="true"><path d="M26 2 L8 50 H21 L15 90 L37 38 H24 Z" fill="#fef9c3" stroke="#facc15" stroke-width="3" stroke-linejoin="round"/></svg>';
+
+  function attackElementOf(att, atk) {
+    var el = (att && att.card && att.card.element) || (atk && atk.element) || 'colorless';
+    return ATK_FX[el] ? el : 'colorless';
+  }
+
+  function attackFxHTML(el) {
+    el = ATK_FX[el] ? el : 'colorless';
+    var cfgE = ATK_FX[el];
+    var color = elColor(el);
+    var rgb = elRgb(el);
+    var out = '<span class="btl-atkfx btl-atkfx--' + el + '" aria-hidden="true" style="--fx:' + color + ';--fx-rgb:' + rgb + '">';
+    var s, w, r;
+    if (cfgE.bolt) out += '<span class="btl-atkfx-bolt">' + BOLT_SVG + '</span>';
+    if (cfgE.slash) {
+      for (s = 0; s < cfgE.slash; s++) {
+        var angS = (s % 2 === 0) ? -38 : 34;
+        out += '<i class="btl-atkfx-slash" style="--c:' + color + ';--ang:' + angS + 'deg;--dl:' + (s * 70) + 'ms"></i>';
+      }
+    }
+    if (cfgE.wave) {
+      for (w = 0; w < cfgE.wave; w++) {
+        out += '<i class="btl-atkfx-wave" style="--c:' + (w === 0 ? color : '#ffffff') + ';--dl:' + (w * 90) + 'ms;--wf:' + (w % 2 ? 10 : -12) + 'deg"></i>';
+      }
+    }
+    out += '<i class="btl-atkfx-core"></i>';
+    if (cfgE.ring) {
+      for (r = 0; r < cfgE.ring; r++) {
+        out += '<i class="btl-atkfx-ring" style="--c:' + (r === 0 ? color : '#ffffff') + ';--r:' + (22 + r * 9) + 'px;--s:' + (2.6 - r * 0.35).toFixed(2) + ';--dl:' + (r * 80) + 'ms"></i>';
+      }
+    }
+    var n = cfgE.n || 7;
+    var cols = cfgE.colors || [color, '#ffffff'];
+    var spread = cfgE.spread || 44;
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * Math.PI * 2 + (i % 3) * 0.28 - 0.4;
+      var dist = spread + ((i * 17) % 22);
+      var dx = Math.round(Math.cos(a) * dist);
+      var dy = Math.round(Math.sin(a) * dist);
+      if (cfgE.up) dy = -Math.abs(dy) - cfgE.up;
+      var sz = (cfgE.pcls === 'spark' ? 5 : 6) + ((i * 5) % 5);
+      var dl = (i % 4) * 26;
+      var c = cols[i % cols.length];
+      var rot = (i * 53) % 360;
+      var angDeg = Math.round(a * 180 / Math.PI);
+      var dur = (0.44 + (i % 3) * 0.08).toFixed(2) + 's';
+      out += '<i class="btl-fxp btl-fxp--' + cfgE.pcls + '" style="--c:' + c + ';--dx:' + dx + 'px;--dy:' + dy + 'px;--sz:' + sz + 'px;--dl:' + dl + 'ms;--rot:' + rot + 'deg;--ang:' + angDeg + 'deg;--dur:' + dur + '"></i>';
+    }
+    out += '</span>';
+    return out;
+  }
+
+  /* ---- 트래시(묘지) 배지 / 목록 ---- */
+  function trashBadgeHTML(sideKey) {
+    var b = S.B;
+    if (!b) return '';
+    var side = sideKey === 'player' ? b.player : b.aiSide;
+    var n = side && Array.isArray(side.discard) ? side.discard.length : 0;
+    return '<button type="button" class="btl-trashbadge' + (S.trashSide === sideKey ? ' is-open' : '') + '" data-act="trash-open" data-side="' + sideKey + '" aria-label="' + (sideKey === 'player' ? '내' : '상대') + ' 트래시 ' + n + '장 보기">' + TRASH_SVG + '트래시 <b>' + n + '</b></button>';
+  }
+
+  function trashHTML() {
+    var b = S.B;
+    if (!b || !S.trashSide) return '';
+    var sideKey = S.trashSide;
+    var side = sideKey === 'player' ? b.player : b.aiSide;
+    var raw = side && Array.isArray(side.discard) ? side.discard : [];
+    var list = raw.slice().reverse();
+    var rows = '';
+    var shown = 0;
+    for (var i = 0; i < list.length && shown < 40; i++) {
+      var d = list[i];
+      var card = d && d.card ? d.card : null;
+      if (!card) continue;
+      var tag;
+      if (isMonsterCard(card)) tag = isBasicCard(card) ? '기본 몬스터' : (stageOf(card) >= 2 ? '2진화' : '1진화');
+      else tag = trainerKind(card) === 'supporter' ? '서포터' : '아이템';
+      rows += '<div class="btl-trash-row' + (shown === 0 ? ' is-latest' : '') + '">' +
+        '<span class="btl-trash-thumb">' + artHTML(card) + '</span>' +
+        '<span class="btl-trash-main">' +
+          '<span class="btl-trash-name">' + esc(card.name || '카드') + '</span>' +
+          '<span class="btl-trash-sub">' + elEmoji(card.element) + ' ' + tag + (card.isEx ? ' · EX' : '') + '</span>' +
+        '</span>' +
+        (shown === 0 ? '<span class="btl-trash-latest">최근</span>' : '') +
+        '</div>';
+      shown++;
+    }
+    return '<div class="btl-modalback" data-act="trash-close">' +
+      '<div class="btl-sheet btl-trash" data-act="noop" role="dialog" aria-label="' + (sideKey === 'player' ? '내' : '상대') + ' 트래시 목록">' +
+        '<div class="btl-sheet-grab"></div>' +
+        '<div class="btl-sheet-head">' +
+          '<span class="btl-sheet-title"><b>' + TRASH_SVG + ' ' + (sideKey === 'player' ? '내 ' : '상대 ') + '트래시 <i class="btl-trash-count">' + raw.length + '</i></b><small>기절·사용·진화로 묻힌 카드 · 최근 순</small></span>' +
+          '<button type="button" class="btl-sheet-x" data-act="trash-close" aria-label="닫기">✕</button>' +
+        '</div>' +
+        (shown ? '<div class="btl-trash-list">' + rows + '</div>' : '<div class="btl-trash-empty">아직 트래시에 쌓인 카드가 없어요.</div>') +
+      '</div>' +
+      '</div>';
+  }
+
+  /* ---- 실시간 데미지 HUD / KO 배너 ---- */
+  function liveHudHTML() {
+    var b = S.B;
+    if (!b) return '';
+    var st = getBattleStats(b);
+    var kos = b.koCount ? num(b.koCount.player, 0) : 0;
+    return '<div class="btl-hudrow" aria-label="실시간 데미지 요약">' +
+      '<span class="btl-hudchip btl-hudchip--goal">🏆 3점 선승</span>' +
+      '<span class="btl-hudchip">⚔ 딜량 <b>' + num(st.totalDmg, 0) + '</b></span>' +
+      '<span class="btl-hudchip"> 최고 <b>' + num(st.bestHit, 0) + '</b></span>' +
+      '<span class="btl-hudchip"> 공격 <b>' + num(st.hits, 0) + '</b>회</span>' +
+      '<span class="btl-hudchip btl-hudchip--ko">💥 KO <b>' + kos + '</b></span>' +
+      '</div>';
+  }
+
+  function koBannerHTML(kb) {
+    if (!kb) return '';
+    return '<div class="btl-kobanner' + (kb.isEx ? ' btl-kobanner--ex' : '') + (kb.who === 'ai' ? ' btl-kobanner--enemy' : '') + '" aria-hidden="true">' +
+      '<b>' + esc(kb.text || 'KO!') + '</b>' +
+      '<span>+' + num(kb.pts, 1) + '점</span>' +
+      '<em>' + (kb.who === 'player' ? '내 점수 ' : '상대 점수 ') + num(kb.score, 0) + '/' + WIN_POINTS + '점</em>' +
+      '</div>';
   }
 
   function energyBadgesHTML(inst, small) {
@@ -1838,7 +2122,8 @@
       }
       if (fx.ko === inst.uid) cls.push('btl-ko');
       if (fx.enter === inst.uid) cls.push('btl-enter');
-      if (fx.energyRing && fx.energyRing.uid === inst.uid) cls.push('btl-energy-flash');
+      if (fx.energyRing && fx.energyRing.uid === inst.uid) cls.push(fx.energyRing.boost ? 'btl-energy-boost' : 'btl-energy-flash');
+      if (fx.shieldBlockSide && fx.shieldBlockSide === sideKey && zone === 'bench') cls.push('btl-shieldflash');
     }
     var targetable = false;
     if (sideKey === 'player' && S.B) {
@@ -1854,11 +2139,15 @@
     var tileStyle = ' style="--el-rgb:' + elRgb(card.element) + '"';
     var fxHtml = '';
     if (fx) {
+      if (fx.atkAura && fx.atkAura.uid === inst.uid) {
+        fxHtml += '<span class="btl-atkaura" aria-hidden="true" style="--fx:' + elColor(fx.atkAura.element) + ';--fx-rgb:' + elRgb(fx.atkAura.element) + '"></span>';
+      }
       if (fx.shake === inst.uid) fxHtml += '<span class="btl-hitflash' + (fx.heavy ? ' btl-hitflash--heavy' : '') + '" aria-hidden="true"></span>';
       if (fx.energyRing && fx.energyRing.uid === inst.uid) {
         var ringColor = fx.energyRing.color || elColor(card.element);
-        fxHtml += '<span class="btl-energy-ring" aria-hidden="true" style="--ring:' + ringColor + ';--ring-rgb:' + hexToRgb3(ringColor, elRgb(card.element)) + '"><i></i><i></i><i></i></span>';
+        fxHtml += '<span class="btl-energy-ring' + (fx.energyRing.boost ? ' btl-energy-ring--boost' : '') + '" aria-hidden="true" style="--ring:' + ringColor + ';--ring-rgb:' + hexToRgb3(ringColor, elRgb(card.element)) + '"><i></i><i></i><i></i>' + (fx.energyRing.boost ? '<i></i><i></i>' : '') + '</span>';
       }
+      if (fx.atkFx && fx.atkFx.uid === inst.uid) fxHtml += attackFxHTML(fx.atkFx.element);
       if (fx.ko === inst.uid) fxHtml += koBurstHTML(card);
     }
 
@@ -1873,7 +2162,8 @@
         '</span>' + fxHtml +
         '</button>';
     }
-    return '<button type="button" class="' + cls.join(' ') + '"' + tileStyle + ' data-act="tile" data-side="' + sideKey + '" data-zone="bench" data-idx="' + idx + '" data-uid="' + inst.uid + '" aria-label="벤치 ' + esc(card.name) + ' HP ' + hp + '/' + max + '">' +
+    return '<button type="button" class="' + cls.join(' ') + '"' + tileStyle + ' data-act="tile" data-side="' + sideKey + '" data-zone="bench" data-idx="' + idx + '" data-uid="' + inst.uid + '" aria-label="벤치 ' + esc(card.name) + ' HP ' + hp + '/' + max + ' · 보호 필드">' +
+      '<span class="btl-shieldbadge" title="벤치 보호 필드 — 기본 공격 스플래시 피해 면역">' + SHIELD_SVG + '보호</span>' +
       '<span class="btl-mon-art">' + artHTML(card) + '</span>' +
       '<span class="btl-mon-info">' +
         '<span class="btl-mon-name">' + nameHtml + '</span>' +
@@ -2020,7 +2310,7 @@
         '<div class="btl-board-head">' +
           '<div class="btl-who"><span class="btl-who-emoji">' + elIconSvg(ai.element, 18) + '</span><span class="btl-who-name">' + esc(ai.name || '상대') + '</span></div>' +
           '<div class="btl-pips" aria-label="상대 포인트 ' + a.points + '/3">' + pipsHTML(a.points) + '</div>' +
-          '<div class="btl-deckcount"><img class="btl-mini-back" src="assets/card-back.jpg" alt=""> ' + a.deck.length + '</div>' +
+          '<div class="btl-headright">' + trashBadgeHTML('ai') + '<div class="btl-deckcount"><img class="btl-mini-back" src="assets/card-back.jpg" alt=""> ' + a.deck.length + '</div></div>' +
         '</div>' +
         '<div class="btl-field">' +
           activeTileHTML('ai') +
@@ -2030,6 +2320,7 @@
 
       '<section class="btl-center" style="--foe-rgb:' + foeRgb + ';--my-rgb:' + myRgb + ';" aria-label="턴 정보">' +
         bannerHTML() +
+        liveHudHTML() +
         '<div class="btl-center-row">' + orbHTML() + '<div class="btl-log" aria-live="polite">' + logHTML() + '</div></div>' +
         pendingBarHTML() +
       '</section>' +
@@ -2041,7 +2332,7 @@
         '</div>' +
         '<div class="btl-board-head btl-board-head--player">' +
           '<div class="btl-pips" aria-label="내 포인트 ' + p.points + '/3">' + pipsHTML(p.points) + '</div>' +
-          '<div class="btl-deckcount"><img class="btl-mini-back" src="assets/card-back.jpg" alt=""> 내 덱 ' + p.deck.length + '</div>' +
+          '<div class="btl-headright">' + trashBadgeHTML('player') + '<div class="btl-deckcount"><img class="btl-mini-back" src="assets/card-back.jpg" alt=""> 내 덱 ' + p.deck.length + '</div></div>' +
         '</div>' +
       '</section>' +
 
@@ -2051,11 +2342,14 @@
         '<div class="btl-hint">' + hintText() + '</div>' +
         '<button type="button" class="btl-endturn" data-act="end-turn"' + (canEnd ? '' : ' disabled') + '>턴 종료 ▶</button>' +
       '</div>' +
+      (fxNow && fxNow.koBanner ? koBannerHTML(fxNow.koBanner) : '') +
+      (fxNow && fxNow.critFlash ? '<span class="btl-critflash" aria-hidden="true"></span>' : '') +
       '</div>';
   }
 
   function overlayHTML() {
     if (S.surrenderAsk) return surrenderHTML();
+    if (S.trashSide) return trashHTML();
     return sheetHTML();
   }
 
@@ -2168,14 +2462,53 @@
       '<div class="btl-result-burst">' + (won ? '' : '') + '</div>' +
       '<h2 class="btl-result-title">' + (won ? '승리!' : '패배...') + '</h2>' +
       '<p class="btl-result-reason">' + esc(r.reason || '') + '</p>' +
+      (r.summary ? '<p class="btl-result-score">최종 스코어 <b>' + num(r.summary.points.player, 0) + ' : ' + num(r.summary.points.ai, 0) + '</b> · 내 KO <b>' + num(r.summary.koCount.player, 0) + '</b></p>' : '') +
       '<div class="btl-result-vs">vs ' + esc(ai.emoji || '') + ' ' + esc(ai.name || '상대') + '</div>' +
       '<div class="btl-rewardbox"><div class="btl-rewardbox-title">배틀 보상</div>' + rewardsHtml + '</div>' +
+      damageSummaryHTML(r.summary) +
       '<div class="btl-result-stats">현재 전적 <b>' + stats.wins + '승 ' + stats.losses + '패</b> · 연승 <b>' + stats.streak + '</b></div>' +
       '<div class="btl-result-btns">' +
         '<button type="button" class="btl-btn btl-btn--ghost" data-act="result-lobby"> 로비로</button>' +
         '<button type="button" class="btl-btn btl-btn--gold" data-act="result-again"> 다시하기</button>' +
       '</div>' +
       '</div>';
+  }
+
+  /* ---- 결과 화면용 MVP & 카드별 데미지 요약 카드 ---- */
+  function damageSummaryHTML(sum) {
+    if (!sum) return '';
+    var cards = Array.isArray(sum.cards) ? sum.cards : [];
+    var head = '<div class="btl-dmgbox-head"><span class="btl-dmgbox-title"> 데미지 요약</span>' +
+      '<span class="btl-dmgbox-sub">총 <b>' + num(sum.totalDmg, 0) + '</b> · 최고 <b>' + num(sum.bestHit, 0) + '</b> · 공격 <b>' + num(sum.hits, 0) + '회</b> · 턴당 <b>' + num(sum.perTurn, 0) + '</b></span></div>';
+    if (!cards.length) {
+      return '<div class="btl-dmgbox">' + head + '<div class="btl-dmgempty">이번 배틀에는 공격 기록이 없어요.</div></div>';
+    }
+    var mvp = sum.mvp || cards[0];
+    var maxTotal = Math.max(1, num(mvp.total, 1));
+    var mvpCard = cardById(mvp.id) || { element: mvp.element };
+    var mvpHtml = '<div class="btl-mvpcard">' +
+      '<span class="btl-mvp-art">' + artHTML(mvpCard) + '</span>' +
+      '<span class="btl-mvp-main">' +
+        '<span class="btl-mvp-tag"> MVP</span>' +
+        '<span class="btl-mvp-name">' + esc(mvp.name || mvpCard.name || '둥켓몬') + '</span>' +
+        '<span class="btl-mvp-stats">누적 <b>' + num(mvp.total, 0) + '</b> · 최고 <b>' + num(mvp.best, 0) + '</b> · <b>' + num(mvp.hits, 0) + '</b>회 공격' + (mvp.kos ? ' · 기절 <b>' + num(mvp.kos, 0) + '</b>' : '') + '</span>' +
+      '</span>' +
+      '</div>';
+    var rows = '';
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      var cCard = cardById(c.id) || { element: c.element };
+      var pct = Math.max(4, Math.min(100, Math.round(num(c.total, 0) / maxTotal * 100)));
+      rows += '<div class="btl-dmgrow">' +
+        '<span class="btl-dmgrow-thumb">' + artHTML(cCard) + '</span>' +
+        '<span class="btl-dmgrow-main">' +
+          '<span class="btl-dmgrow-top"><span class="btl-dmgrow-name">' + esc(c.name || cCard.name || '둥켓몬') + '</span><span class="btl-dmgrow-num">' + num(c.total, 0) + '</span></span>' +
+          '<span class="btl-dmgbar"><i style="width:' + pct + '%;animation-delay:' + (i * 60) + 'ms"></i></span>' +
+          '<span class="btl-dmgrow-sub">최고 ' + num(c.best, 0) + ' · ' + num(c.hits, 0) + '회 공격' + (c.kos ? ' · 기절 ' + num(c.kos, 0) : '') + '</span>' +
+        '</span>' +
+        '</div>';
+    }
+    return '<div class="btl-dmgbox">' + head + mvpHtml + '<div class="btl-dmglist">' + rows + '</div></div>';
   }
 
   function htmlForScreen() {
@@ -2255,6 +2588,12 @@
     fx.energyRing = null;
     fx.boardShake = null;
     fx.heavy = false;
+    fx.big = false;
+    fx.critFlash = false;
+    fx.atkFx = null;
+    fx.atkAura = null;
+    fx.shieldBlockSide = null;
+    fx.koBanner = null;
   }
 
   /* Victory celebration: falling gold/elemental confetti + radial burst behind the trophy */
@@ -2340,6 +2679,21 @@
         return;
       case 'orb':
         onOrbTap();
+        return;
+      case 'trash-open': {
+        var ts = t.getAttribute('data-side') === 'ai' ? 'ai' : 'player';
+        if (S.B && !S.B.over) {
+          S.trashSide = (S.trashSide === ts) ? null : ts;
+          S.sheet = null;
+          audio('tap');
+          paint();
+        }
+        return;
+      }
+      case 'trash-close':
+        S.trashSide = null;
+        audio('tap');
+        paint();
         return;
       case 'tile':
         onTileTap(t.getAttribute('data-side'), t.getAttribute('data-zone'), num(t.getAttribute('data-idx'), -1));
@@ -2771,10 +3125,10 @@
 .btl-btn:active { transform: scale(.97); }
 
 /* ---------- fx ---------- */
-.btl-screen.btl-shake { animation: btlBoardShake .34s cubic-bezier(.36,.07,.19,.97); }
-.btl-screen.btl-shake-heavy { animation: btlBoardShakeHeavy .52s cubic-bezier(.36,.07,.19,.97); }
-@keyframes btlBoardShake { 0%, 100% { transform: translate3d(0, 0, 0); } 15% { transform: translate3d(-5px, 2px, 0) rotate(-.25deg); } 30% { transform: translate3d(5px, -2px, 0) rotate(.25deg); } 45% { transform: translate3d(-4px, 1px, 0); } 60% { transform: translate3d(3px, -1px, 0); } 80% { transform: translate3d(-2px, 0, 0); } }
-@keyframes btlBoardShakeHeavy { 0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); } 10% { transform: translate3d(-10px, 4px, 0) rotate(-.65deg); } 22% { transform: translate3d(10px, -5px, 0) rotate(.65deg); } 36% { transform: translate3d(-8px, 3px, 0) rotate(-.45deg); } 50% { transform: translate3d(7px, -3px, 0) rotate(.4deg); } 66% { transform: translate3d(-5px, 2px, 0) rotate(-.25deg); } 82% { transform: translate3d(3px, -1px, 0); } }
+.btl-screen.btl-shake { animation: btl-shake .36s cubic-bezier(.36,.07,.19,.97); }
+.btl-screen.btl-shake-heavy { animation: btl-shake-heavy .56s cubic-bezier(.36,.07,.19,.97); }
+@keyframes btl-shake { 0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); } 12% { transform: translate3d(-6px, 3px, 0) rotate(-.3deg); } 26% { transform: translate3d(6px, -3px, 0) rotate(.3deg); } 42% { transform: translate3d(-5px, 2px, 0) rotate(-.2deg); } 58% { transform: translate3d(4px, -2px, 0); } 76% { transform: translate3d(-3px, 1px, 0); } 90% { transform: translate3d(2px, 0, 0); } }
+@keyframes btl-shake-heavy { 0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); } 8% { transform: translate3d(-14px, 6px, 0) rotate(-.8deg); } 20% { transform: translate3d(14px, -6px, 0) rotate(.8deg); } 34% { transform: translate3d(-11px, 5px, 0) rotate(-.55deg); } 48% { transform: translate3d(10px, -4px, 0) rotate(.5deg); } 62% { transform: translate3d(-7px, 3px, 0) rotate(-.3deg); } 76% { transform: translate3d(5px, -2px, 0); } 90% { transform: translate3d(-3px, 1px, 0); } }
 
 /* attacker spring-slam lunge */
 .btl-mon--player.btl-lunge { animation: btl-lungeUp .4s cubic-bezier(.24,1.18,.32,1) both; z-index: 7; }
@@ -2783,8 +3137,8 @@
 @keyframes btl-lungeDown { 0% { transform: translateY(0) scale(1); filter: brightness(1); } 12% { transform: translateY(-5px) scale(.985); filter: brightness(1.04); } 42% { transform: translateY(24px) scale(1.09); filter: brightness(1.34) drop-shadow(0 -14px 18px rgba(var(--el-rgb, 248,113,113), .65)); } 62% { transform: translateY(12px) scale(1.05); filter: brightness(1.16) drop-shadow(0 -8px 12px rgba(var(--el-rgb, 248,113,113), .45)); } 82% { transform: translateY(-2px) scale(1.01); filter: brightness(1); } 100% { transform: translateY(0) scale(1); filter: brightness(1); } }
 
 /* defender tile shake (heavy variant is the board shake) */
-.btl-mon.btl-shake { animation: btl-shake .4s linear; z-index: 8; }
-@keyframes btl-shake { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(-7px); } 32% { transform: translateX(7px); } 48% { transform: translateX(-5px); } 64% { transform: translateX(5px); } 82% { transform: translateX(-3px); } }
+.btl-mon.btl-shake { animation: btl-tile-shake .4s linear; z-index: 8; }
+@keyframes btl-tile-shake { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(-7px); } 32% { transform: translateX(7px); } 48% { transform: translateX(-5px); } 64% { transform: translateX(5px); } 82% { transform: translateX(-3px); } }
 
 /* red/white impact flash on the defender */
 .btl-hitflash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; pointer-events: none; z-index: 9; background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.98) 0%, rgba(255,255,255,.86) 22%, rgba(255,76,76,.86) 48%, rgba(255,0,0,0) 76%); mix-blend-mode: screen; animation: btlHitFlash .34s ease-out forwards; }
@@ -3168,6 +3522,133 @@
   transform: translateY(2px);
   box-shadow: 0 3px 0 #0c4a6e, 0 4px 12px rgba(14, 165, 233, 0.35) !important;
 }
+
+/* ======================================================================
+ * v1.3.7 BATTLE FX · POCKET GIMMICKS · DAMAGE SUMMARY
+ * ====================================================================== */
+/* heavy tile shake variant (arena shake keyframes are defined with the fx block above) */
+.btl-mon.btl-shake-heavy { animation: btl-tile-shake .52s linear; z-index: 8; }
+
+/* critical / big-hit arena flash */
+.btl-critflash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; pointer-events: none; z-index: 14; background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.95) 0%, rgba(255,241,160,.72) 32%, rgba(251,146,60,.38) 56%, rgba(251,146,60,0) 80%); mix-blend-mode: screen; animation: btlCritFlash .52s ease-out forwards; }
+@keyframes btlCritFlash { 0% { opacity: 0; } 10% { opacity: .95; } 100% { opacity: 0; } }
+
+/* attacker elemental aura */
+.btl-atkaura { position: absolute; left: -4px; top: -4px; right: -4px; bottom: -4px; border-radius: 18px; pointer-events: none; z-index: 6; border: 2px solid var(--fx, #fff); box-shadow: 0 0 18px 4px rgba(var(--fx-rgb, 255,255,255), .75), inset 0 0 14px rgba(var(--fx-rgb, 255,255,255), .55); opacity: 0; animation: btlAtkAura .44s ease-out forwards; }
+@keyframes btlAtkAura { 0% { opacity: 0; transform: scale(.94); } 30% { opacity: 1; transform: scale(1.03); } 100% { opacity: 0; transform: scale(1.08); } }
+
+/* per-element impact effect layer (inside the defender tile) */
+.btl-atkfx { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 10; }
+.btl-atkfx > i, .btl-atkfx > span { position: absolute; display: block; }
+.btl-atkfx-core { left: -36px; top: -36px; width: 72px; height: 72px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, rgba(var(--fx-rgb, 255,255,255), .95) 34%, rgba(var(--fx-rgb, 255,255,255), 0) 72%); animation: btlAtkCore .42s ease-out forwards; }
+@keyframes btlAtkCore { 0% { opacity: 0; transform: scale(.25); } 18% { opacity: 1; transform: scale(1.15); } 100% { opacity: 0; transform: scale(1.8); } }
+.btl-atkfx-ring { left: calc(var(--r, 30px) * -1); top: calc(var(--r, 30px) * -1); width: calc(var(--r, 30px) * 2); height: calc(var(--r, 30px) * 2); border-radius: 50%; border: 2.5px solid var(--c, #fff); box-shadow: 0 0 12px var(--c, #fff), inset 0 0 10px rgba(var(--fx-rgb, 255,255,255), .55); opacity: 0; animation: btlAtkRing .52s cubic-bezier(.16,.82,.32,1) var(--dl, 0ms) forwards; }
+@keyframes btlAtkRing { 0% { opacity: 0; transform: scale(.3); } 20% { opacity: 1; } 100% { opacity: 0; transform: scale(var(--s, 2.3)); } }
+.btl-atkfx-wave { left: -54px; top: -24px; width: 108px; height: 48px; border-radius: 50%; border: 3px solid var(--c, #38bdf8); box-shadow: 0 0 14px var(--c, #38bdf8), inset 0 0 12px rgba(var(--fx-rgb, 56,189,248), .6); opacity: 0; animation: btlAtkWave .55s ease-out var(--dl, 0ms) forwards; }
+@keyframes btlAtkWave { 0% { opacity: 0; transform: scale(.25) rotate(var(--wf, -12deg)); } 22% { opacity: 1; } 100% { opacity: 0; transform: scale(1.95) rotate(var(--wf, -12deg)); } }
+.btl-atkfx-slash { left: -48px; top: -4px; width: 96px; height: 8px; border-radius: 99px; background: linear-gradient(90deg, rgba(255,255,255,0), #fff 30%, var(--c, #4ade80) 70%, rgba(255,255,255,0)); box-shadow: 0 0 14px var(--c, #4ade80), 0 0 26px rgba(var(--fx-rgb, 74,222,128), .8); transform-origin: center; opacity: 0; animation: btlAtkSlash .42s cubic-bezier(.2,.8,.25,1) var(--dl, 0ms) forwards; }
+@keyframes btlAtkSlash { 0% { opacity: 0; transform: rotate(var(--ang, -38deg)) scaleX(.15); } 24% { opacity: 1; transform: rotate(var(--ang, -38deg)) scaleX(1.1); } 100% { opacity: 0; transform: rotate(var(--ang, -38deg)) scaleX(1.25) translateX(10px); } }
+.btl-atkfx-bolt { left: -22px; top: -46px; width: 44px; height: 92px; filter: drop-shadow(0 0 10px #facc15) drop-shadow(0 0 20px rgba(250,204,21,.8)); animation: btlAtkBolt .36s steps(2, end) forwards; }
+.btl-atkfx-bolt svg { width: 100%; height: 100%; display: block; }
+@keyframes btlAtkBolt { 0% { opacity: 0; transform: scale(.6) rotate(-6deg); } 12% { opacity: 1; transform: scale(1.15) rotate(2deg); } 36% { opacity: .35; } 52% { opacity: 1; } 78% { opacity: .55; } 100% { opacity: 0; transform: scale(1.05); } }
+
+/* elemental particles */
+.btl-fxp { left: 0; top: 0; width: var(--sz, 8px); height: var(--sz, 8px); margin-left: calc(var(--sz, 8px) * -0.5); margin-top: calc(var(--sz, 8px) * -0.5); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--c, #fde68a) 70%); box-shadow: 0 0 8px var(--c, #fde68a), 0 0 16px var(--c, #fde68a); opacity: 0; animation: btlFxp var(--dur, .5s) cubic-bezier(.14,.72,.3,1) var(--dl, 0ms) forwards; }
+@keyframes btlFxp { 0% { opacity: 0; transform: translate(0, 0) scale(.3) rotate(0deg); } 16% { opacity: 1; } 70% { opacity: .95; } 100% { opacity: 0; transform: translate(var(--dx, 40px), var(--dy, 0px)) scale(.55) rotate(var(--rot, 0deg)); } }
+.btl-fxp--spark { width: calc(var(--sz, 6px) * 2.4); height: calc(var(--sz, 6px) * .42); margin-left: calc(var(--sz, 6px) * -1.2); margin-top: calc(var(--sz, 6px) * -.21); border-radius: 2px; background: linear-gradient(90deg, var(--c, #fff), #fff); box-shadow: 0 0 8px var(--c, #fff); animation-name: btlFxpSpark; }
+@keyframes btlFxpSpark { 0% { opacity: 0; transform: translate(0, 0) rotate(var(--ang, 0deg)) scaleX(.2); } 18% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx, 40px), var(--dy, 0px)) rotate(var(--ang, 0deg)) scaleX(1); } }
+.btl-fxp--leaf { border-radius: 0 100% 0 100%; background: linear-gradient(135deg, #fff, var(--c, #4ade80)); box-shadow: 0 0 8px var(--c, #4ade80); }
+.btl-fxp--ember { border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(circle at 50% 65%, #fff 0%, var(--c, #f97316) 55%, rgba(0,0,0,0) 80%); box-shadow: 0 0 10px var(--c, #f97316), 0 0 18px rgba(249,115,22,.8); }
+.btl-fxp--star { border-radius: 0; background: var(--c, #f9a8d4); clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%); box-shadow: none; filter: drop-shadow(0 0 6px var(--c, #f9a8d4)); }
+
+/* big damage / boost / shield popups */
+.btl-pop--big { top: 18%; font-size: 34px; color: #fff; letter-spacing: .5px; text-shadow: 0 0 12px rgba(251,146,60,.95), 0 0 24px rgba(251,191,36,.8), 0 3px 8px rgba(0,0,0,.85); animation: btl-bigPop 1s cubic-bezier(.2,1.5,.35,1) forwards; }
+@keyframes btl-bigPop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.3) rotate(-6deg); } 18% { opacity: 1; transform: translate(-50%, -8px) scale(1.35) rotate(3deg); } 34% { transform: translate(-50%, -10px) scale(1.02) rotate(-1deg); } 48% { transform: translate(-50%, -12px) scale(1.12) rotate(1deg); } 74% { opacity: 1; transform: translate(-50%, -24px) scale(1.04); } 100% { opacity: 0; transform: translate(-50%, -48px) scale(1.15); } }
+.btl-pop--boost { color: #fde68a; font-size: 17px; text-shadow: 0 0 12px rgba(251,191,36,.95), 0 2px 6px rgba(0,0,0,.8); }
+.btl-pop--shield { color: #a5f3fc; font-size: 13px; text-shadow: 0 0 10px rgba(103,232,249,.9), 0 2px 6px rgba(0,0,0,.8); }
+
+/* energy boost ring */
+.btl-energy-ring--boost i { border-width: 3px; box-shadow: 0 0 18px var(--ring, #38bdf8), 0 0 34px var(--ring, #38bdf8), inset 0 0 14px rgba(var(--ring-rgb, 56,189,248), .75); }
+.btl-energy-ring--boost i:nth-child(4) { animation-delay: .27s; }
+.btl-energy-ring--boost i:nth-child(5) { animation-delay: .36s; }
+.btl-mon.btl-energy-boost { animation: btlEnergyBoostGlow .72s ease-out; }
+@keyframes btlEnergyBoostGlow { 0% { filter: brightness(1.55); box-shadow: 0 0 0 2px rgba(var(--el-rgb, 251,191,36), .95), 0 0 28px 8px rgba(var(--el-rgb, 251,191,36), .75); } 100% { filter: brightness(1); } }
+
+/* KO banner (center of the arena) */
+.btl-kobanner { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 18; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 24px 12px; border-radius: 18px; background: radial-gradient(120% 140% at 50% 0%, rgba(251,191,36,.45), rgba(15,23,42,.92) 70%); border: 2px solid rgba(253,230,138,.85); box-shadow: 0 0 28px rgba(251,191,36,.7), 0 12px 30px rgba(0,0,0,.55); animation: btlKobanner .56s cubic-bezier(.2,1.4,.35,1) forwards; }
+.btl-kobanner b { font-family: 'Do Hyeon', 'Pretendard', sans-serif; font-size: 32px; line-height: 1; color: #fff7cc; letter-spacing: 1px; text-shadow: 0 0 14px rgba(251,146,60,.95), 0 2px 6px rgba(0,0,0,.8); }
+.btl-kobanner span { font-family: 'Jua', 'Pretendard', sans-serif; font-size: 16px; color: #fde68a; }
+.btl-kobanner em { font-style: normal; font-size: 11.5px; font-weight: 800; color: #cbd5e1; }
+.btl-kobanner--ex b { color: #fff; text-shadow: 0 0 16px rgba(251,191,36,1), 0 0 30px rgba(249,115,22,.9); }
+.btl-kobanner--enemy { background: radial-gradient(120% 140% at 50% 0%, rgba(248,113,113,.4), rgba(15,23,42,.92) 70%); border-color: rgba(252,165,165,.8); box-shadow: 0 0 26px rgba(248,113,113,.65), 0 12px 30px rgba(0,0,0,.55); }
+@keyframes btlKobanner { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.35) rotate(-5deg); } 22% { opacity: 1; transform: translate(-50%, -50%) scale(1.14) rotate(2deg); } 40% { transform: translate(-50%, -50%) scale(1) rotate(0); } 78% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1.08); } }
+
+/* trash badge + board head right group */
+.btl-headright { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.btl-trashbadge { display: inline-flex; align-items: center; gap: 3px; min-height: 26px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(148,163,184,.45); background: rgba(30,41,59,.78); color: #cbd5e1; font-family: 'Pretendard', sans-serif; font-size: 10.5px; font-weight: 800; white-space: nowrap; cursor: pointer; flex-shrink: 0; line-height: 1; }
+.btl-trashbadge b { color: #fde68a; font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 13px; font-weight: 800; }
+.btl-trashbadge svg { width: 11px; height: 11px; flex-shrink: 0; }
+.btl-trashbadge:active { transform: scale(.96); }
+.btl-trashbadge.is-open { border-color: #fde68a; background: rgba(120,83,15,.55); color: #fde68a; }
+
+/* bench protection shield badge */
+.btl-shieldbadge { position: absolute; top: -7px; right: -4px; z-index: 4; display: inline-flex; align-items: center; gap: 2px; padding: 1px 5px; border-radius: 999px; font-family: 'Pretendard', sans-serif; font-size: 9px; font-weight: 900; letter-spacing: .2px; line-height: 1.35; color: #a5f3fc; background: rgba(8,51,68,.95); border: 1px solid rgba(103,232,249,.7); box-shadow: 0 0 8px rgba(56,189,248,.45), 0 2px 4px rgba(0,0,0,.5); white-space: nowrap; pointer-events: none; }
+.btl-shieldbadge svg { width: 9px; height: 9px; display: block; }
+.btl-mon.btl-shieldflash { animation: btlShieldGlow .55s ease-out; }
+@keyframes btlShieldGlow { 0% { box-shadow: 0 0 0 2px rgba(103,232,249,.95), 0 0 22px 6px rgba(103,232,249,.75); } 100% { box-shadow: 0 0 0 0 rgba(103,232,249,0); } }
+
+/* realtime damage HUD */
+.btl-hudrow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; }
+.btl-hudchip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px; background: rgba(15,23,42,.72); border: 1px solid rgba(255,255,255,.12); font-family: 'Pretendard', sans-serif; font-size: 10px; font-weight: 700; color: #cbd5e1; white-space: nowrap; line-height: 1.6; }
+.btl-hudchip b { color: #fde68a; font-weight: 800; font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 12px; }
+.btl-hudchip--goal { border-color: rgba(253,230,138,.5); color: #fde68a; background: rgba(120,83,15,.4); }
+.btl-hudchip--ko { border-color: rgba(248,113,113,.45); color: #fecaca; background: rgba(127,29,29,.5); }
+.btl-hudchip--ko b { color: #fff; }
+.btl-pts.is-scored { color: #fde68a; text-shadow: 0 0 8px rgba(251,191,36,.7); }
+
+/* trash viewer sheet */
+.btl-trash .btl-sheet-title b { display: flex; align-items: center; gap: 5px; }
+.btl-trash-count { font-style: normal; font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 13px; color: #1a1306; background: linear-gradient(135deg, #fde68a, #f59e0b); border-radius: 999px; padding: 0 7px; line-height: 17px; }
+.btl-trash-list { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; max-height: 46vh; padding-right: 2px; }
+.btl-trash-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 11px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.btl-trash-row.is-latest { border-color: rgba(253,230,138,.55); background: rgba(251,191,36,.1); }
+.btl-trash-thumb { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 8px; overflow: hidden; background: #0d1629; border: 1px solid rgba(255,255,255,.14); position: relative; }
+.btl-trash-thumb svg, .btl-trash-thumb img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.btl-trash-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.btl-trash-name { font-size: 12px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btl-trash-sub { font-size: 10px; color: #94a3b8; font-weight: 700; display: inline-flex; align-items: center; gap: 3px; }
+.btl-trash-latest { font-size: 9px; font-weight: 900; color: #1a1306; background: linear-gradient(135deg, #fde68a, #f59e0b); border-radius: 999px; padding: 1px 6px; flex-shrink: 0; }
+.btl-trash-empty { padding: 22px 8px; text-align: center; color: #94a3b8; font-size: 12px; border: 1px dashed rgba(255,255,255,.14); border-radius: 12px; }
+
+/* result: MVP + damage summary */
+.btl-result-score { margin: -2px 0 0; font-size: 12px; color: #cbd5e1; font-weight: 700; }
+.btl-result-score b { color: #fde68a; }
+.btl-dmgbox { width: 100%; border-radius: 16px; background: rgba(11,16,32,.55); border: 1px solid var(--btl-border); padding: 10px 10px 12px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.btl-dmgbox-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.btl-dmgbox-title { font-family: 'Do Hyeon', 'Pretendard', sans-serif; font-size: 14px; color: #fde68a; }
+.btl-dmgbox-sub { font-size: 10.5px; color: #94a3b8; font-weight: 700; }
+.btl-dmgbox-sub b { color: #f8fafc; font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 12.5px; }
+.btl-mvpcard { display: flex; align-items: center; gap: 9px; padding: 8px 9px; border-radius: 14px; background: linear-gradient(135deg, rgba(251,191,36,.22), rgba(15,23,42,.7) 70%); border: 1.5px solid rgba(253,230,138,.65); box-shadow: 0 0 16px rgba(251,191,36,.22); animation: btl-pop .45s cubic-bezier(.2,1.6,.4,1) both; }
+.btl-mvp-art { flex: 0 0 46px; width: 46px; height: 46px; border-radius: 11px; overflow: hidden; background: #0d1629; border: 1px solid rgba(255,226,133,.5); position: relative; }
+.btl-mvp-art svg, .btl-mvp-art img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.btl-mvp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.btl-mvp-tag { display: inline-flex; align-items: center; gap: 3px; font-family: 'Pretendard', sans-serif; font-size: 9.5px; font-weight: 900; color: #1a1306; background: linear-gradient(135deg, #fde68a, #f59e0b); border-radius: 999px; padding: 1px 6px; align-self: flex-start; letter-spacing: .4px; }
+.btl-mvp-name { font-family: 'Do Hyeon', 'Pretendard', sans-serif; font-size: 14.5px; color: #fffdf5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btl-mvp-stats { font-size: 10.5px; color: #cbd5e1; font-weight: 700; }
+.btl-mvp-stats b { color: #fde68a; font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 12px; }
+.btl-dmglist { display: flex; flex-direction: column; gap: 5px; }
+.btl-dmgrow { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 7px; padding: 4px 6px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.btl-dmgrow-thumb { width: 28px; height: 28px; border-radius: 7px; overflow: hidden; background: #0d1629; border: 1px solid rgba(255,255,255,.12); position: relative; }
+.btl-dmgrow-thumb svg, .btl-dmgrow-thumb img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.btl-dmgrow-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.btl-dmgrow-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.btl-dmgrow-name { font-size: 11px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btl-dmgrow-num { font-family: 'Barlow Condensed', 'Pretendard', sans-serif; font-size: 13px; font-weight: 800; color: #fde68a; flex-shrink: 0; }
+.btl-dmgbar { display: block; height: 6px; border-radius: 999px; background: rgba(255,255,255,.09); overflow: hidden; }
+.btl-dmgbar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #fbbf24); box-shadow: 0 0 8px rgba(251,191,36,.5); animation: btlDmgBar .5s cubic-bezier(.2,.9,.3,1) both; transform-origin: left center; }
+@keyframes btlDmgBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.btl-dmgrow-sub { font-size: 9.5px; color: #94a3b8; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btl-dmgempty { font-size: 11.5px; color: #94a3b8; padding: 8px 4px; text-align: center; }
 `;
 
   function injectStyle() {

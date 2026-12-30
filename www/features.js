@@ -226,6 +226,124 @@
     } catch (e) {}
   }
 
+  /* ── 서버 없는 환경(GitHub Pages 정적 호스팅·APK)용 로컬 저장 키 ── */
+  var LOCAL_TITLE_KEY = 'ep_local_profile_title_v1';
+  var LOCAL_DEX_CLAIMED_KEY = 'ep_local_dex_claimed_v1';
+  var LOCAL_CHECKIN_KEY = 'ep_local_checkin_v1';
+
+  // 한국 시간(KST) 기준 YYYY-MM-DD (offsetDays=1 이면 어제)
+  function kstDateStr(offsetDays) {
+    var t = Date.now() + (9 * 60 * 60 * 1000) - (Number(offsetDays) || 0) * 86400000;
+    var d = new Date(t);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+
+  function titleNameOf(id) {
+    if (!id) return '';
+    for (var i = 0; i < TITLES.length; i++) if (TITLES[i] && TITLES[i].id === id) return TITLES[i].name || '';
+    return '';
+  }
+
+  function readLocalDexClaimed() {
+    var arr = readLocalJSON(LOCAL_DEX_CLAIMED_KEY, []);
+    if (!Array.isArray(arr)) arr = [];
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var n = Number(arr[i]);
+      if (isFinite(n) && DEX_MILESTONES.indexOf(n) >= 0 && out.indexOf(n) < 0) out.push(n);
+    }
+    out.sort(function (a, b) { return a - b; });
+    return out;
+  }
+
+  function localDexMilestones() {
+    var out = {};
+    for (var k in DEX_REWARD_FALLBACK) {
+      if (Object.prototype.hasOwnProperty.call(DEX_REWARD_FALLBACK, k)) {
+        var rw = DEX_REWARD_FALLBACK[k] || {};
+        out[k] = { tickets: Number(rw.tickets) || 0, dust: Number(rw.dust) || 0 };
+      }
+    }
+    return out;
+  }
+
+  // 로컬 출석 보상 지급: GameState.addCurrency 우선, 없으면 ep_currency 를 직접 갱신
+  function grantLocalReward(rw) {
+    var addTickets = Number(rw && rw.tickets) || 0;
+    var addDust = Number(rw && rw.dust) || 0;
+    if (addTickets <= 0 && addDust <= 0) return false;
+    try {
+      if (window.GameState && typeof window.GameState.addCurrency === 'function') {
+        window.GameState.addCurrency({ tickets: addTickets, dust: addDust });
+        return true;
+      }
+    } catch (e) {}
+    try {
+      var cur = readLocalJSON('ep_currency', null);
+      if (!cur || typeof cur !== 'object') cur = { coins: 0, tickets: 0, dust: 0 };
+      cur.tickets = Math.max(0, (Number(cur.tickets) || 0) + addTickets);
+      cur.dust = Math.max(0, (Number(cur.dust) || 0) + addDust);
+      writeLocalJSON('ep_currency', cur);
+      try { window.dispatchEvent(new CustomEvent('ep:currency', { detail: cur })); } catch (e2) {}
+      return true;
+    } catch (e3) {}
+    return false;
+  }
+
+  function localCheckinBoard(claimedMax) {
+    var board = [];
+    for (var d = 1; d <= 7; d++) {
+      var rw = CHECKIN_REWARD_FALLBACK[d] || { tickets: 0, dust: 0 };
+      board.push({ day: d, tickets: Number(rw.tickets) || 0, dust: Number(rw.dust) || 0, claimed: d <= claimedMax });
+    }
+    return board;
+  }
+
+  // 로컬 출석 상태 → checkinPaneHTML 이 기대하는 응답 형태
+  //   { ok, checkedToday, claimDay, nextDay, day, streak, cycleDay, board[7] }
+  function localCheckinView(st) {
+    st = (st && typeof st === 'object') ? st : {};
+    var today = kstDateStr(0);
+    var yest = kstDateStr(1);
+    var lastDate = String(st.lastDate || '');
+    var cycleDay = Math.max(0, Math.min(7, Number(st.cycleDay) || 0));
+    var totalStreak = Math.max(0, Number(st.streak) || 0);
+    var checkedToday = lastDate === today;
+    var cycle, claimDay, nextDay, claimedMax, streak;
+    if (checkedToday) {
+      cycle = cycleDay > 0 ? cycleDay : 1;
+      claimDay = cycle;
+      nextDay = cycle >= 7 ? 1 : cycle + 1;
+      claimedMax = cycle;
+      streak = totalStreak > 0 ? totalStreak : 1;
+    } else {
+      var continued = lastDate === yest && cycleDay > 0;
+      if (continued && cycleDay < 7) {
+        cycle = cycleDay + 1;
+        claimedMax = cycleDay;
+      } else {
+        cycle = 1;
+        claimedMax = 0;
+      }
+      claimDay = cycle;
+      nextDay = cycle >= 7 ? 1 : cycle + 1;
+      streak = continued ? totalStreak : 0;
+    }
+    return {
+      ok: true,
+      local: true,
+      checkedToday: checkedToday,
+      claimDay: claimDay,
+      nextDay: nextDay,
+      day: claimDay,
+      cycleDay: cycle,
+      streak: streak,
+      lastDate: lastDate,
+      rewards: CHECKIN_REWARD_FALLBACK,
+      board: localCheckinBoard(claimedMax)
+    };
+  }
+
   function localApiFallback(method, path, body) {
     var m = String(method || 'GET').toUpperCase();
     var p = String(path || '').split('?')[0];
@@ -286,6 +404,96 @@
       if (hlist.length > 20) hlist.length = 20;
       writeLocalJSON(LOCAL_HISTORY_KEY, hlist);
       return { ok: true, match: entry, local: true };
+    }
+
+    /* ── #20 업적/칭호: 프로필(장착 칭호) 로컬 저장 ─────────────────── */
+    if (p === 'api/profile' && m === 'GET') {
+      var prof = readLocalJSON(LOCAL_TITLE_KEY, null);
+      if (!prof || typeof prof !== 'object') prof = {};
+      var tid = String(prof.titleId || '');
+      var tname = titleNameOf(tid) || String(prof.titleName || '');
+      return { ok: true, titleId: tid, titleName: tname, local: true };
+    }
+    if (p === 'api/profile' && m === 'POST') {
+      var newTid = String((body && body.titleId) || '');
+      var newTname = titleNameOf(newTid);
+      writeLocalJSON(LOCAL_TITLE_KEY, { titleId: newTid, titleName: newTname, updatedAt: Math.floor(Date.now() / 1000) });
+      try {
+        if (window.localStorage) {
+          window.localStorage.setItem('epf_title_id', newTid);
+          window.localStorage.setItem('epf_title_name', newTname);
+        }
+      } catch (e) {}
+      return { ok: true, titleId: newTid, titleName: newTname, local: true };
+    }
+
+    /* ── #24 도감 완성도 보상 ─────────────────────────────────────────── */
+    if (p === 'api/dex/rewards' && m === 'GET') {
+      return { ok: true, claimed: readLocalDexClaimed(), milestones: localDexMilestones(), local: true };
+    }
+    if (p === 'api/dex/claim' && m === 'POST') {
+      var milestone = Number(body && body.milestone);
+      var dexClaimed = readLocalDexClaimed();
+      if (DEX_MILESTONES.indexOf(milestone) < 0) {
+        return { ok: false, error: '알 수 없는 도감 보상 단계예요.', claimed: dexClaimed, local: true };
+      }
+      if (dexClaimed.indexOf(milestone) >= 0) {
+        return { ok: false, error: '이미 받은 도감 보상이에요.', claimed: dexClaimed, local: true };
+      }
+      var dexSnap = snap() || {};
+      var dexTotal = totalCardsCount();
+      var dexUnique = Number(dexSnap.uniqueOwned);
+      if (!isFinite(dexUnique)) dexUnique = Number(body && body.unique) || 0;
+      var dexNeed = Math.ceil((dexTotal * milestone) / 100);
+      if (dexUnique < dexNeed) {
+        return { ok: false, error: '도감 ' + milestone + '%를 아직 달성하지 못했어요. (' + dexUnique + '/' + dexTotal + '종)', claimed: dexClaimed, local: true };
+      }
+      var dexRwRaw = DEX_REWARD_FALLBACK[milestone] || { tickets: 0, dust: 0 };
+      var dexReward = { tickets: Number(dexRwRaw.tickets) || 0, dust: Number(dexRwRaw.dust) || 0 };
+      dexClaimed.push(milestone);
+      dexClaimed.sort(function (a, b) { return a - b; });
+      writeLocalJSON(LOCAL_DEX_CLAIMED_KEY, dexClaimed);
+      // 서버 대신 여기서 실제 GameState 에 지급 (호출부는 res.local 이면 중복 지급을 건너뛴다)
+      grantLocalReward(dexReward);
+      return { ok: true, claimed: dexClaimed, reward: dexReward, milestone: milestone, local: true };
+    }
+
+    /* ── #25 7일 출석 ─────────────────────────────────────────────────── */
+    if (p === 'api/checkin' && m === 'GET') {
+      var ciState = readLocalJSON(LOCAL_CHECKIN_KEY, null);
+      return localCheckinView(ciState);
+    }
+    if (p === 'api/checkin/claim' && m === 'POST') {
+      var ciPrev = readLocalJSON(LOCAL_CHECKIN_KEY, null);
+      if (!ciPrev || typeof ciPrev !== 'object') ciPrev = {};
+      var ciToday = kstDateStr(0);
+      var ciYest = kstDateStr(1);
+      if (String(ciPrev.lastDate || '') === ciToday) {
+        var ciDup = localCheckinView(ciPrev);
+        ciDup.ok = false;
+        ciDup.error = '오늘은 이미 출석했어요. 내일 다시 만나요!';
+        return ciDup;
+      }
+      var prevCycle = Number(ciPrev.cycleDay) || 0;
+      var prevStreak = Number(ciPrev.streak) || 0;
+      var ciContinued = String(ciPrev.lastDate || '') === ciYest && prevCycle > 0;
+      var claimedDay = ciContinued ? (prevCycle >= 7 ? 1 : prevCycle + 1) : 1;
+      var newStreak = (ciContinued ? prevStreak : 0) + 1;
+      var ciRwRaw = CHECKIN_REWARD_FALLBACK[claimedDay] || { tickets: 0, dust: 0 };
+      var ciReward = { tickets: Number(ciRwRaw.tickets) || 0, dust: Number(ciRwRaw.dust) || 0 };
+      var ciNext = {
+        lastDate: ciToday,
+        cycleDay: claimedDay,
+        streak: newStreak,
+        claimedAt: Math.floor(Date.now() / 1000)
+      };
+      writeLocalJSON(LOCAL_CHECKIN_KEY, ciNext);
+      // 서버 대신 여기서 실제 GameState 에 지급 (호출부는 res.local 이면 중복 지급을 건너뛴다)
+      grantLocalReward(ciReward);
+      var ciView = localCheckinView(ciNext);
+      ciView.reward = ciReward;
+      ciView.claimedDay = claimedDay;
+      return ciView;
     }
     return null;
   }
@@ -2239,11 +2447,14 @@
       }
       d.claimed = res.claimed || [];
       var rw = res.reward || {};
-      try {
-        if (window.GameState && typeof window.GameState.addCurrency === 'function') {
-          window.GameState.addCurrency({ tickets: Number(rw.tickets) || 0, dust: Number(rw.dust) || 0 });
-        }
-      } catch (e) {}
+      // 로컬 폴백(local:true)은 폴백 안에서 이미 GameState 에 지급했으므로 중복 지급하지 않는다.
+      if (!res.local) {
+        try {
+          if (window.GameState && typeof window.GameState.addCurrency === 'function') {
+            window.GameState.addCurrency({ tickets: Number(rw.tickets) || 0, dust: Number(rw.dust) || 0 });
+          }
+        } catch (e) {}
+      }
       d.msg = { type: 'ok', text: '도감 ' + milestone + '% 달성 보상 ' + dexRewardText(rw) + '을(를) 받았어요!' };
       toast('도감 ' + milestone + '% 보상: ' + dexRewardText(rw) + ' 획득!');
       DOTS.dex = false;
@@ -2341,11 +2552,14 @@
       c.data = res;
       c.loaded = true;
       var rw = res.reward || {};
-      try {
-        if (window.GameState && typeof window.GameState.addCurrency === 'function') {
-          window.GameState.addCurrency({ tickets: Number(rw.tickets) || 0, dust: Number(rw.dust) || 0 });
-        }
-      } catch (e) {}
+      // 로컬 폴백(local:true)은 폴백 안에서 이미 GameState 에 지급했으므로 중복 지급하지 않는다.
+      if (!res.local) {
+        try {
+          if (window.GameState && typeof window.GameState.addCurrency === 'function') {
+            window.GameState.addCurrency({ tickets: Number(rw.tickets) || 0, dust: Number(rw.dust) || 0 });
+          }
+        } catch (e) {}
+      }
       c.msg = { type: 'ok', text: 'Day ' + res.claimedDay + ' 출석 완료! ' + dexRewardText(rw) + '을(를) 받았어요.' };
       toast('Day ' + res.claimedDay + ' 출석 완료! ' + dexRewardText(rw) + ' 획득!');
       DOTS.checkin = false;

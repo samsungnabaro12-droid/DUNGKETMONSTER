@@ -48,6 +48,69 @@
     try { if (window.GameUI && typeof window.GameUI.refreshHeader === 'function') window.GameUI.refreshHeader(); } catch (e) {}
   }
 
+  /* ======================================================================
+   *  즐겨찾기 (공용 헬퍼 · tab-dex.js와 동일 키/구조, 중복 초기화 방지)
+   *  localStorage 'ep_favorites_v1' (JSON 카드 id 배열) · window.GameFavorites
+   * ====================================================================== */
+  function favorites() {
+    if (window.GameFavorites && typeof window.GameFavorites.toggle === 'function') return window.GameFavorites;
+    var FAV_KEY = 'ep_favorites_v1';
+    var memFallback = null;
+    function load() {
+      var arr = null;
+      try {
+        if (window.localStorage) {
+          var raw = window.localStorage.getItem(FAV_KEY);
+          if (raw) arr = JSON.parse(raw);
+        }
+      } catch (e) { arr = null; }
+      if (!Array.isArray(arr)) arr = Array.isArray(memFallback) ? memFallback.slice() : [];
+      var out = [];
+      for (var i = 0; i < arr.length; i++) {
+        if (arr[i] == null) continue;
+        var s = String(arr[i]);
+        if (s && out.indexOf(s) === -1) out.push(s);
+      }
+      return out;
+    }
+    function save(list) {
+      memFallback = list.slice();
+      try { if (window.localStorage) window.localStorage.setItem(FAV_KEY, JSON.stringify(memFallback)); } catch (e) {}
+    }
+    window.GameFavorites = {
+      key: FAV_KEY,
+      list: load,
+      has: function (id) { return id != null && load().indexOf(String(id)) !== -1; },
+      toggle: function (id) {
+        if (id == null) return false;
+        var sid = String(id);
+        var arr = load();
+        var idx = arr.indexOf(sid);
+        var on = false;
+        if (idx === -1) { arr.push(sid); on = true; } else { arr.splice(idx, 1); on = false; }
+        save(arr);
+        return on;
+      },
+      count: function () { return load().length; }
+    };
+    return window.GameFavorites;
+  }
+  function favHas(id) { try { return !!favorites().has(id); } catch (e) { return false; } }
+  function favList() { try { var l = favorites().list(); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+  function favToggle(id) { try { return !!favorites().toggle(id); } catch (e) { return false; } }
+  function favValidCount() {
+    var fl = favList(), n = 0;
+    for (var i = 0; i < fl.length; i++) { if (cardById(fl[i])) n++; }
+    return n;
+  }
+  var HEART_PATH = 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
+  function heartSVG(filled) {
+    return filled
+      ? '<svg viewBox="0 0 24 24" fill="#ff5b7f" stroke="#ff5b7f" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="' + HEART_PATH + '"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="' + HEART_PATH + '"/></svg>';
+  }
+  favorites();
+
   var EL_FALLBACK = {
     fire: { name: '불', emoji: '불', color: '#f97316' },
     water: { name: '물', emoji: '물', color: '#38bdf8' },
@@ -202,6 +265,7 @@
     savedIds: [],
     filterKind: 'all',   // all | monster | trainer
     filterEl: 'all',     // all | fire | water | grass | lightning | colorless
+    filterFav: false,    // true = 즐겨찾기 카드만
     energy: 'fire'
   };
 
@@ -443,6 +507,7 @@
       if (D.filterKind === 'monster' && k !== 'monster') continue;
       if (D.filterKind === 'trainer' && k === 'monster') continue;
       if (D.filterEl !== 'all' && c.element !== D.filterEl) continue;
+      if (D.filterFav && !favHas(c.id)) continue;
       out.push(c);
     }
     return sortCards(out);
@@ -552,7 +617,10 @@
       { id: 'fairy', label: '페어리' },
       { id: 'colorless', label: '무색' }
     ];
-    var chips = '';
+    var favOn = !!D.filterFav;
+    var chips = '<button type="button" class="dck-elchip dck-favchip' + (favOn ? ' is-on' : '') + '" data-act="filter-fav" aria-pressed="' + (favOn ? 'true' : 'false') + '" aria-label="즐겨찾기한 카드만 보기" title="즐겨찾기">' +
+      heartSVG(favOn) + '<span>즐겨찾기</span><small>' + favValidCount() + '</small>' +
+      '</button>';
     for (var j = 0; j < els.length; j++) {
       var onEl = D.filterEl === els[j].id;
       var aria = els[j].id === 'all' ? '전체 속성' : elInfo(els[j].id).name + ' 속성';
@@ -561,7 +629,7 @@
     }
     return '<div class="dck-filters">' +
       '<div class="dck-seg" role="group" aria-label="카드 종류 필터">' + seg + '</div>' +
-      '<div class="dck-elrow" role="group" aria-label="속성 필터">' + chips + '</div>' +
+      '<div class="dck-elrow" role="group" aria-label="속성 · 즐겨찾기 필터">' + chips + '</div>' +
       '</div>';
   }
 
@@ -581,8 +649,11 @@
       : (esc(card.effectText || (stageLabel(card) + ' 카드')));
     var cntCls = 'dck-cnt' + (maxed ? ' is-max' : (inDeck > 0 ? ' is-on' : ''));
     var cntTxt = maxed ? (' ' + inDeck + '/' + cap) : (inDeck + '/' + cap);
+    var fav = favHas(id);
 
-    return '<button type="button" class="dck-card' + (inDeck > 0 ? ' is-added' : '') + (maxed ? ' is-maxed' : '') + '" data-act="add-card" data-id="' + esc(id) + '" aria-label="' + esc(card.name) + ' 덱에 추가 (' + inDeck + '/' + cap + ')">' +
+    // 하트 버튼(중첩 버튼 불가)을 위해 타일은 div role="button" 으로 두고,
+    // 타일 탭은 덱 추가, 하트 탭은 즐겨찾기 토글로 동작한다.
+    return '<div class="dck-card' + (inDeck > 0 ? ' is-added' : '') + (maxed ? ' is-maxed' : '') + (fav ? ' is-fav' : '') + '" role="button" tabindex="0" data-act="add-card" data-id="' + esc(id) + '" aria-label="' + esc(card.name) + ' 덱에 추가 (' + inDeck + '/' + cap + ')">' +
       '<span class="dck-card-art" style="border-color:' + rc + ';background:linear-gradient(160deg,' + el.color + '26,rgba(11,16,32,.6) 70%)">' +
         artHTML(card) +
         '<span class="dck-card-rar" style="color:' + rc + '">' + esc(rarityLabel(card)) + '</span>' +
@@ -590,12 +661,13 @@
         '<span class="dck-card-stage">' + esc(stageLabel(card)) + '</span>' +
         '<span class="dck-card-owned">보유 ' + owned + '</span>' +
       '</span>' +
+      '<button type="button" class="dck-fav' + (fav ? ' is-on' : '') + '" data-act="toggle-fav" data-id="' + esc(id) + '" aria-pressed="' + (fav ? 'true' : 'false') + '" aria-label="' + esc(card.name + (fav ? ' 즐겨찾기 해제' : ' 즐겨찾기 추가')) + '" title="' + (fav ? '즐겨찾기 해제' : '즐겨찾기') + '">' + heartSVG(fav) + '</button>' +
       '<span class="dck-card-name">' + esc(card.name) + '</span>' +
       '<span class="dck-card-meta">' +
         '<span class="dck-hp">' + hpTxt + '</span>' +
         '<span class="' + cntCls + '">' + cntTxt + '</span>' +
       '</span>' +
-      '</button>';
+      '</div>';
   }
 
   function gridHTML() {
@@ -629,6 +701,7 @@
       if (D.filterKind === 'monster' && k !== 'monster') continue;
       if (D.filterKind === 'trainer' && k === 'monster') continue;
       if (D.filterEl !== 'all' && all[i].element !== D.filterEl) continue;
+      if (D.filterFav && !favHas(all[i].id)) continue;
       filteredCount++;
     }
 
@@ -656,6 +729,29 @@
   /* ======================================================================
    *  Events
    * ====================================================================== */
+  function toggleFavorite(id) {
+    if (id == null) return;
+    var card = cardById(id);
+    var now = favToggle(id);
+    audio('tap');
+    toast(((card ? card.name : '카드')) + (now ? ' 즐겨찾기 추가!' : ' 즐겨찾기 해제'));
+    // 즐겨찾기 필터가 켜져 있으면 해제한 카드가 즉시 목록에서 빠지도록 전체 갱신
+    paint();
+  }
+
+  function onRootKeyDown(ev) {
+    if (!ev || (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Spacebar')) return;
+    var t = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-act]') : null;
+    if (!t) return;
+    // 실제 <button>은 브라우저 기본 동작(click)에 맡긴다
+    if (String(t.tagName || '').toUpperCase() === 'BUTTON') return;
+    var act = t.getAttribute('data-act');
+    if (act === 'add-card') {
+      ev.preventDefault();
+      addCard(t.getAttribute('data-id'));
+    }
+  }
+
   function onRootClick(ev) {
     var t = ev && ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-act]') : null;
     if (!t) return;
@@ -670,6 +766,14 @@
         D.filterEl = t.getAttribute('data-el') || 'all';
         audio('tap');
         paint();
+        return;
+      case 'filter-fav':
+        D.filterFav = !D.filterFav;
+        audio('tap');
+        paint();
+        return;
+      case 'toggle-fav':
+        toggleFavorite(t.getAttribute('data-id'));
         return;
       case 'set-energy':
         setEnergy(t.getAttribute('data-el'));
@@ -705,7 +809,7 @@
   width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; color: var(--dck-text); overflow-x: hidden; padding-bottom: 16px; -webkit-tap-highlight-color: transparent; }
 .dck-root *, .dck-root *::before, .dck-root *::after { box-sizing: border-box; }
 .dck-root button { font-family: inherit; }
-.dck-root button:focus-visible { outline: 2px solid var(--dck-gold); outline-offset: 2px; }
+.dck-root button:focus-visible, .dck-root [role="button"]:focus-visible { outline: 2px solid var(--dck-gold); outline-offset: 2px; }
 .dck-wrap { width: 100%; max-width: 620px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 
 .dck-head { border-radius: 18px; border: 1px solid var(--dck-border); background: radial-gradient(120% 120% at 0% 0%, rgba(56,189,248,.16), transparent 55%), var(--dck-surface); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -766,7 +870,16 @@
 .dck-elchip.is-on { border-color: var(--dck-gold); background: linear-gradient(135deg, rgba(251,191,36,.2), var(--dck-surface)); color: #fff; }
 
 .dck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; min-width: 0; }
-.dck-card { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 5px 5px 6px; border-radius: 13px; border: 1.5px solid var(--dck-border); background: var(--dck-surface); color: inherit; text-align: left; cursor: pointer; min-width: 0; transition: transform .1s, border-color .15s; }
+.dck-card { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 5px 5px 6px; border-radius: 13px; border: 1.5px solid var(--dck-border); background: var(--dck-surface); color: inherit; font-family: inherit; text-align: left; cursor: pointer; min-width: 0; transition: transform .1s, border-color .15s; }
+.dck-card.is-fav { box-shadow: inset 0 0 0 1px rgba(255,91,127,.28); }
+.dck-fav { position: absolute; top: 3px; right: 3px; z-index: 4; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: rgba(11,16,32,.82); color: #cbd5e1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.dck-fav svg { width: 14px; height: 14px; display: block; }
+.dck-fav:active { transform: scale(.88); }
+.dck-fav.is-on { color: #ff5b7f; border-color: rgba(255,91,127,.6); background: rgba(46,14,24,.92); }
+.dck-favchip { color: #ff8ca5; border-color: rgba(255,91,127,.34); background: rgba(255,91,127,.06); }
+.dck-favchip svg { width: 14px; height: 14px; display: block; }
+.dck-favchip small { font-size: 10.5px; font-weight: 800; opacity: .85; font-variant-numeric: tabular-nums; }
+.dck-favchip.is-on { border-color: #ff5b7f; background: linear-gradient(135deg, rgba(255,91,127,.26), var(--dck-surface)); color: #fff; }
 .dck-card:active { transform: scale(.97); }
 .dck-card.is-added { border-color: var(--dck-gold); box-shadow: 0 0 0 1px rgba(251,191,36,.3); }
 .dck-card.is-maxed { opacity: .8; }
@@ -775,7 +888,7 @@
 .dck-art-fb { font-size: 30px; line-height: 1; }
 .dck-card-rar { position: absolute; top: 3px; left: 3px; font-size: 9px; font-weight: 900; padding: 1px 4px; border-radius: 5px; background: rgba(11,16,32,.75); line-height: 1.3; }
 .dck-card-stage { position: absolute; bottom: 3px; left: 3px; font-size: 9px; font-weight: 800; padding: 1px 4px; border-radius: 5px; background: rgba(11,16,32,.75); color: #cbd5e1; line-height: 1.3; }
-.dck-card-ex { position: absolute; top: 3px; right: 3px; font-size: 9px; font-weight: 900; padding: 1px 4px; border-radius: 5px; background: linear-gradient(135deg, #fde68a, #f59e0b); color: #1c1917; line-height: 1.3; }
+.dck-card-ex { position: absolute; top: 3px; right: 31px; font-size: 9px; font-weight: 900; padding: 1px 4px; border-radius: 5px; background: linear-gradient(135deg, #fde68a, #f59e0b); color: #1c1917; line-height: 1.3; }
 .dck-card-owned { position: absolute; bottom: 3px; right: 3px; font-size: 9px; font-weight: 800; padding: 1px 4px; border-radius: 5px; background: rgba(11,16,32,.75); color: #94a3b8; line-height: 1.3; }
 .dck-card-name { font-size: 11.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dck-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; font-size: 10px; color: var(--dck-muted); font-weight: 700; }
@@ -833,6 +946,7 @@
     var root = document.createElement('div');
     root.className = 'dck-root';
     try { root.addEventListener('click', onRootClick); } catch (e) {}
+    try { root.addEventListener('keydown', onRootKeyDown); } catch (e) {}
     container.appendChild(root);
     D.root = root;
     paint();

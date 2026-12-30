@@ -37,6 +37,69 @@
   function cardsList() {
     return Array.isArray(window.CARDS) ? window.CARDS : [];
   }
+
+  /* ============================ 즐겨찾기 (공용 헬퍼) ============================ */
+  // localStorage 'ep_favorites_v1' (JSON 카드 id 배열) · window.GameFavorites 로 노출/공유
+  function favorites() {
+    if (window.GameFavorites && typeof window.GameFavorites.toggle === 'function') return window.GameFavorites;
+    var FAV_KEY = 'ep_favorites_v1';
+    var memFallback = null;
+    function load() {
+      var arr = null;
+      try {
+        if (window.localStorage) {
+          var raw = window.localStorage.getItem(FAV_KEY);
+          if (raw) arr = JSON.parse(raw);
+        }
+      } catch (e) { arr = null; }
+      if (!Array.isArray(arr)) arr = Array.isArray(memFallback) ? memFallback.slice() : [];
+      var out = [];
+      for (var i = 0; i < arr.length; i++) {
+        if (arr[i] == null) continue;
+        var s = String(arr[i]);
+        if (s && out.indexOf(s) === -1) out.push(s);
+      }
+      return out;
+    }
+    function save(list) {
+      memFallback = list.slice();
+      try { if (window.localStorage) window.localStorage.setItem(FAV_KEY, JSON.stringify(memFallback)); } catch (e) {}
+    }
+    window.GameFavorites = {
+      key: FAV_KEY,
+      list: load,
+      has: function (id) { return id != null && load().indexOf(String(id)) !== -1; },
+      toggle: function (id) {
+        if (id == null) return false;
+        var sid = String(id);
+        var arr = load();
+        var idx = arr.indexOf(sid);
+        var on = false;
+        if (idx === -1) { arr.push(sid); on = true; } else { arr.splice(idx, 1); on = false; }
+        save(arr);
+        return on;
+      },
+      count: function () { return load().length; }
+    };
+    return window.GameFavorites;
+  }
+  function favHas(id) { try { return !!favorites().has(id); } catch (e) { return false; } }
+  function favList() { try { var l = favorites().list(); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+  function favToggle(id) { try { return !!favorites().toggle(id); } catch (e) { return false; } }
+  function favValidCount() {
+    var fl = favList(), n = 0;
+    for (var i = 0; i < fl.length; i++) { if (getCardById(fl[i])) n++; }
+    return n;
+  }
+  var HEART_PATH = 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
+  function heartSVG(filled) {
+    return filled
+      ? '<svg viewBox="0 0 24 24" fill="#ff5b7f" stroke="#ff5b7f" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="' + HEART_PATH + '"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="' + HEART_PATH + '"/></svg>';
+  }
+  // 스크립트 로드 시점에 공용 헬퍼를 바로 노출 (다른 탭에서 먼저 불러도 중복 초기화 없음)
+  favorites();
+
   function play(name) {
     try {
       if (window.GameAudio && typeof window.GameAudio.play === 'function') {
@@ -505,6 +568,47 @@
   border-color: rgba(0, 0, 0, .24);
 }
 
+/* ---------- 즐겨찾기 하트 (#6) ---------- */
+/* 보유 카드 상단 바 오른쪽에 하트 자리를 비워둔다 (속성 아이콘과 겹치지 않게) */
+.dex-wrap .dex-cell[data-owned="1"] .tcg-card.is-compact .tcg-card-top { padding-right: 28px; }
+.dex-fav-btn {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  z-index: 6;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .2);
+  background: rgba(12, 14, 19, .86);
+  color: #c7ccd6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .45);
+  transition: transform .12s ease, background .15s ease, color .15s ease, border-color .15s ease;
+}
+.dex-fav-btn svg { width: 16px; height: 16px; display: block; }
+.dex-fav-btn:active { transform: scale(.88); }
+.dex-fav-btn.is-on {
+  color: #ff5b7f;
+  border-color: rgba(255, 91, 127, .6);
+  background: rgba(44, 13, 22, .92);
+}
+.dex-chip-fav {
+  color: #ff8ca5;
+  border-color: rgba(255, 91, 127, .34);
+  background: rgba(255, 91, 127, .06);
+}
+.dex-chip-fav svg { width: 15px; height: 15px; display: block; }
+.dex-chip-fav small { font-size: .7rem; font-weight: 800; opacity: .9; font-variant-numeric: tabular-nums; }
+.dex-chip-fav.is-active {
+  color: #fff;
+  border-color: #ff5b7f;
+  background: linear-gradient(180deg, rgba(255, 91, 127, .3), rgba(255, 91, 127, .12));
+}
+
 /* ---------- 미보유(실루엣) 카드 ---------- */
 .dex-cell.is-locked .tcg-card { box-shadow: none; }
 .dex-cell.is-locked:active { transform: scale(.96); }
@@ -699,6 +803,7 @@
   var unsub = null;
   var filterEl = 'all';
   var filterRar = 'all';
+  var filterFav = false;
   var searchQuery = '';
   var modalEl = null;
   var modalKeyHandler = null;
@@ -861,8 +966,16 @@
         '</button>'
       );
     }
+    var favChip = (
+      '<div class="dex-filter-row" role="group" aria-label="즐겨찾기 필터">' +
+        '<button type="button" class="dex-chip dex-chip-fav' + (filterFav ? ' is-active' : '') + '" data-dex-action="toggle-fav" aria-pressed="' + (filterFav ? 'true' : 'false') + '" aria-label="즐겨찾기한 카드만 보기">' +
+          heartSVG(filterFav) + '<span>즐겨찾기</span><small>' + favValidCount() + '</small>' +
+        '</button>' +
+      '</div>'
+    );
     return (
       '<div class="dex-filters" role="group" aria-label="도감 필터">' +
+        favChip +
         '<div class="dex-filter-row" role="group" aria-label="속성 필터">' + elChips + '</div>' +
         '<div class="dex-filter-row" role="group" aria-label="등급 필터">' + rarChips + '</div>' +
       '</div>'
@@ -886,7 +999,7 @@
     return false;
   }
   function isFilteredAny() {
-    return filterEl !== 'all' || filterRar !== 'all' || normSearch(searchQuery).length > 0;
+    return filterEl !== 'all' || filterRar !== 'all' || filterFav || normSearch(searchQuery).length > 0;
   }
   function searchHTML() {
     var q = searchQuery || '';
@@ -908,7 +1021,9 @@
         (searching ? ' · 검색어 포함' : '') + '</span>' +
       (filtered
         ? '<button type="button" class="dex-reset-btn" data-dex-action="reset">\u21BA 필터 초기화</button>'
-        : '<span class="dex-result-hint">카드를 탭하면 크게 볼 수 있어요</span>')
+        : (favValidCount() > 0
+            ? '<span class="dex-result-hint">♥ 즐겨찾기 ' + favValidCount() + '종 먼저 표시</span>'
+            : '<span class="dex-result-hint">카드를 탭하면 크게 볼 수 있어요</span>'))
     );
   }
   function refreshResultArea() {
@@ -941,18 +1056,20 @@
     var count = getCount(id);
     var level = getLevel(id);
     var rar = String(card.rarity || 'C').toUpperCase();
-    var aria = (card.name || '카드') + ', ' + rarityLabel(rar) + ', ' + count + '장 보유, Lv.' + level;
+    var fav = favHas(id);
+    var aria = (card.name || '카드') + ', ' + rarityLabel(rar) + ', ' + count + '장 보유, Lv.' + level + (fav ? ', 즐겨찾기' : '');
     // CardArt 카드에는 수량(xN)·레벨(Lv.N) 배지가 내장되어 있다. 폴백 카드일 때만 직접 뱃지를 붙인다.
     var ownBadges = hasCardArt() ? '' : (
       '<span class="dex-badge dex-count" aria-hidden="true">x' + count + '</span>' +
       '<span class="dex-badge dex-level' + (level >= 3 ? ' is-high' : '') + '" aria-hidden="true">Lv.' + level + '</span>'
     );
     return (
-      '<div class="dex-cell" role="button" tabindex="0" data-dex-cell data-card-id="' + esc(id) + '" data-owned="1" aria-label="' + esc(aria) + '">' +
+      '<div class="dex-cell' + (fav ? ' is-fav' : '') + '" role="button" tabindex="0" data-dex-cell data-card-id="' + esc(id) + '" data-owned="1" aria-label="' + esc(aria) + '">' +
         '<div class="dex-card-face">' +
           cardHTML(card, { owned: true, level: level, count: count, compact: true }) +
         '</div>' +
         ownBadges +
+        '<button type="button" class="dex-fav-btn' + (fav ? ' is-on' : '') + '" data-dex-fav data-card-id="' + esc(id) + '" aria-pressed="' + (fav ? 'true' : 'false') + '" aria-label="' + esc((card.name || '카드') + (fav ? ' 즐겨찾기 해제' : ' 즐겨찾기 추가')) + '" title="' + (fav ? '즐겨찾기 해제' : '즐겨찾기') + '">' + heartSVG(fav) + '</button>' +
       '</div>'
     );
   }
@@ -982,8 +1099,22 @@
         if (cardKind !== 'monster' || card.element !== filterEl) continue;
       }
       if (filterRar !== 'all' && String(card.rarity || '').toUpperCase() !== filterRar) continue;
+      if (filterFav && !favHas(card.id)) continue;
       if (!matchesSearch(card)) continue;
       out.push(card);
+    }
+    // 즐겨찾기 카드를 목록 앞쪽으로 모아 보여준다 (순서는 그대로 유지)
+    if (out.length > 1) {
+      var fl = favList();
+      if (fl.length) {
+        var favSet = {};
+        for (var f = 0; f < fl.length; f++) favSet[fl[f]] = true;
+        var favs = [], rest = [];
+        for (var o = 0; o < out.length; o++) {
+          if (favSet[String(out[o].id)]) favs.push(out[o]); else rest.push(out[o]);
+        }
+        if (favs.length && rest.length) out = favs.concat(rest);
+      }
     }
     return out;
   }
@@ -997,7 +1128,7 @@
           '<div class="dex-empty-ico" aria-hidden="true">' +
             '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4l4.4 4.4"/></svg>' +
           '</div>' +
-          '<div>' + (filtered ? (searching ? '검색어에 맞는 카드가 없어요.' : '조건에 맞는 카드가 없어요.') : '아직 도감에 표시할 카드가 없어요.') + '</div>' +
+          '<div>' + (filterFav && !favValidCount() ? '아직 즐겨찾기한 카드가 없어요.<br>보유 카드 오른쪽 위 하트를 눌러 추가해 보세요.' : (filtered ? (searching ? '검색어에 맞는 카드가 없어요.' : '조건에 맞는 카드가 없어요.') : '아직 도감에 표시할 카드가 없어요.')) + '</div>' +
           (filtered ? '<button type="button" class="dex-btn" data-dex-action="reset">\u21BA 필터 초기화</button>' : '') +
         '</div>'
       );
@@ -1063,9 +1194,48 @@
   function resetFilters() {
     filterEl = 'all';
     filterRar = 'all';
+    filterFav = false;
     searchQuery = '';
     play('tap');
     draw();
+  }
+  function toggleFavFilter() {
+    filterFav = !filterFav;
+    play('tap');
+    draw();
+  }
+  function toggleFavorite(cardId) {
+    if (cardId == null) return;
+    var id = String(cardId);
+    var card = getCardById(id);
+    var now = favToggle(id);
+    play('tap');
+    uiToast(((card && card.name) || '카드') + (now ? ' 즐겨찾기 추가!' : ' 즐겨찾기 해제'));
+    // 즐겨찾기 필터가 켜져 있을 때 해제하면 목록에서 즉시 빠지므로 전체 갱신
+    if (filterFav && !now) { draw(); return; }
+    if (!rootEl) return;
+    // 스크롤·포커스를 유지하기 위해 하트/칩 상태만 그 자리에서 갱신
+    try {
+      var btns = rootEl.querySelectorAll('[data-dex-fav]');
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (String(b.getAttribute('data-card-id')) !== id) continue;
+        b.classList.toggle('is-on', now);
+        b.setAttribute('aria-pressed', now ? 'true' : 'false');
+        b.innerHTML = heartSVG(now);
+        var cname = (card && card.name) || '카드';
+        b.setAttribute('aria-label', cname + (now ? ' 즐겨찾기 해제' : ' 즐겨찾기 추가'));
+        b.setAttribute('title', now ? '즐겨찾기 해제' : '즐겨찾기');
+        var cell = b.closest ? b.closest('.dex-cell') : null;
+        if (cell) cell.classList.toggle('is-fav', now);
+        break;
+      }
+      var chip = rootEl.querySelector('.dex-chip-fav small');
+      if (chip) chip.textContent = String(favValidCount());
+      // 정렬 힌트도 함께 갱신
+      var bar = rootEl.querySelector('.dex-result-bar');
+      if (bar && !isFilteredAny()) bar.innerHTML = resultBarHTML(filteredCards().length, cardsList().length);
+    } catch (e) {}
   }
 
   /* ============================ 카드 열기 / 폴백 모달 ============================ */
@@ -1192,8 +1362,14 @@
 
   function onClick(e) {
     if (!isActiveRoot()) return;
-    var t = e.target && e.target.closest ? e.target.closest('[data-dex-filter], [data-dex-cell], [data-dex-action]') : null;
+    var t = e.target && e.target.closest ? e.target.closest('[data-dex-fav], [data-dex-filter], [data-dex-cell], [data-dex-action]') : null;
     if (!t || !rootEl.contains(t)) return;
+    if (t.hasAttribute('data-dex-fav')) {
+      // 하트 토글 시 카드 상세 모달이 열리지 않도록 차단
+      if (e.stopPropagation) e.stopPropagation();
+      toggleFavorite(t.getAttribute('data-card-id'));
+      return;
+    }
     if (t.hasAttribute('data-dex-filter')) {
       setFilter(t.getAttribute('data-dex-filter'), t.getAttribute('data-val'));
       return;
@@ -1205,6 +1381,7 @@
     var act = t.getAttribute('data-dex-action');
     if (act === 'reset') { resetFilters(); return; }
     if (act === 'clear-search') { clearSearch(); return; }
+    if (act === 'toggle-fav') { toggleFavFilter(); return; }
   }
 
   function onInput(e) {
@@ -1220,6 +1397,8 @@
   function onKeyDown(e) {
     if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
     if (!isActiveRoot()) return;
+    // 하트 버튼의 키보드 조작은 버튼 자체 클릭 이벤트에 맡긴다
+    if (e.target && e.target.closest && e.target.closest('[data-dex-fav]')) return;
     var t = e.target && e.target.closest ? e.target.closest('[data-dex-cell]') : null;
     if (!t || !rootEl.contains(t)) return;
     e.preventDefault();
@@ -1255,6 +1434,7 @@
 
     filterEl = 'all';
     filterRar = 'all';
+    filterFav = false;
     searchQuery = '';
 
     draw();

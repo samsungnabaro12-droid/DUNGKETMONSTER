@@ -1116,6 +1116,42 @@
         {
           heading: '8. 도감 카드 상세보기 닫기 버튼 수정',
           desc: '도감 카드 상세보기의 오른쪽 상단 ✕ 버튼이 반응하지 않던 버그를 수정했어요.'
+        },
+        {
+          heading: '9. 배틀 속성별 타격 이펙트 & 흔들림 강화',
+          desc: '11속성 맞춤 타격 FX(불꽃·파도·번개·암흑·용광·별빛 등), 화면 쉐이크, 큰 데미지 팝업과 크리티컬 플래시를 추가했어요.'
+        },
+        {
+          heading: '10. Pocket 스타일 4종 기믹 추가',
+          desc: '트래시(묘지) 배지·목록 보기, 에너지 부스팅 연출, 벤치 보호 필드(스플래시 무효), 기절 카운터(EX 2점·KO 대형 배너)를 추가했어요.'
+        },
+        {
+          heading: '11. 실시간 DPS · 배틀 데미지 요약',
+          desc: '배틀 중 누적 딜량·최고 한 방·공격 횟수를 실시간 표시하고, 종료 화면에 MVP 카드와 카드별 데미지 막대 요약을 보여줘요.'
+        },
+        {
+          heading: '12. 카드 즐겨찾기(하트) & 도감·덱 필터 연동',
+          desc: '도감과 덱 카드에 하트 즐겨찾기를 추가해 상단에 모아 보고 필터로 바로 추릴 수 있어요.'
+        },
+        {
+          heading: '13. 중복 합성 자동 추천 & 일괄 합성',
+          desc: '2장 이상 쌓인 중복 합성 가능 카드를 자동으로 찾아 원터치 개별 합성 및 전체 일괄 합성을 지원해요.'
+        },
+        {
+          heading: '14. 도감 보상 · 7일 출석 · 업적/칭호 기기 저장',
+          desc: '서버 없이도 도감 완성도 보상, 7일 출석 보드, 업적/칭호 장착이 기기(localStorage)에서 바로 동작해요.'
+        },
+        {
+          heading: '15. 황혼 히드라 전체 머리 얼굴 합성',
+          desc: '드래곤 속성 황혼 히드라의 나머지 3개 머리에도 얼굴을 자연 합성해 4개 머리 전부 완성했어요.'
+        },
+        {
+          heading: '16. 로비 시간대별 분위기 변화',
+          desc: '아침·낮·저녁·밤 시간대에 따라 로비 라운지 조명색과 훈수 대사가 자동으로 바뀌어요.'
+        },
+        {
+          heading: '17. 저장 백업 코드 (복사 / 불러오기)',
+          desc: '프로필 창에서 컬렉션·덱·프로필·칭호·보상 기록을 한 번에 DUNGKET_V1 백업 코드로 복사하거나 불러올 수 있어요.'
         }
       ]
     },
@@ -1302,17 +1338,60 @@
     '오늘 뽑기 감 좋은데요? 10연속 뽑기 한번 가 볼까요?',
     '이 말풍선을 톡 누르면 다음 훈수도 바로 해 줄게요!'
   ];
+  var LOBBY_TOD_TIPS = {
+    morning: [
+      '좋은 아침이에요! 출석 보상 챙기고 가볍게 한 팩 뜯어 볼까요?',
+      '아침부터 둥켓몬 접속하는 건 진짜 고수의 습관이에요.'
+    ],
+    day: [
+      '점심·오후엔 시원하게 배틀 한 판! 즐겨찾기 덱 꺼내 볼까요?',
+      '낮엔 테마 팩으로 원하는 속성 집중 공략하기 딱 좋아요.'
+    ],
+    evening: [
+      '노을 지는 라운지 분위기 좋죠? 오늘 전적 한번 확인해 봐요!',
+      '저녁 시간엔 중복 카드 일괄 합성으로 덱 파워 올려 둬요.'
+    ],
+    night: [
+      '이 시간엔 별빛 라운지 오픈! 조용히 10연속 뽑기 가 볼까요?',
+      '밤늦게 EX 뜨면 기분 최고지만, 눈도 잠깐 쉬어가며 해요!'
+    ]
+  };
   var lobbyTipIdx = 0;
   var lobbyTipTimer = null;
+
+  function detectLobbyTod() {
+    var h = new Date().getHours();
+    if (h >= 5 && h < 11) return 'morning';
+    if (h >= 11 && h < 17) return 'day';
+    if (h >= 17 && h < 21) return 'evening';
+    return 'night';
+  }
+
+  function applyLobbyMood() {
+    var el = document.getElementById('ep-lobby');
+    if (!el) return 'day';
+    var tod = detectLobbyTod();
+    el.setAttribute('data-tod', tod);
+    return tod;
+  }
+
+  function getActiveLobbyTips() {
+    var tod = applyLobbyMood();
+    var extra = LOBBY_TOD_TIPS[tod] || [];
+    return extra.concat(LOBBY_TIPS);
+  }
 
   function showLobbyTip(next) {
     var bubble = document.getElementById('ep-lobby-tip');
     var txt = document.getElementById('ep-lobby-tip-text');
-    if (!bubble || !txt || !LOBBY_TIPS.length) return;
+    var list = getActiveLobbyTips();
+    if (!bubble || !txt || !list.length) return;
     if (next) {
-      lobbyTipIdx = (lobbyTipIdx + 1) % LOBBY_TIPS.length;
+      lobbyTipIdx = (lobbyTipIdx + 1) % list.length;
+    } else if (lobbyTipIdx >= list.length) {
+      lobbyTipIdx = 0;
     }
-    txt.textContent = LOBBY_TIPS[lobbyTipIdx];
+    txt.textContent = list[lobbyTipIdx];
     bubble.classList.remove('is-pop');
     void bubble.offsetWidth;
     bubble.classList.add('is-pop');
