@@ -105,7 +105,7 @@
 
   var PITY_LIMIT = 10;        // 10번째 팩마다 SR 이상 확정 (천장)
   var MAX_LEVEL = 5;          // 카드 최대 강화 레벨
-  var PACK_COST_COINS = 100;  // 팩 1개 코인 가격
+  var PACK_COST_COINS = 500;  // 팩 1개 코인 가격 (v1.5: 100 -> 500)
   var DECK_SIZE = 20;         // 덱 장수
   var MAX_COPIES = 2;         // 같은 카드 최대 보유(덱 투입) 매수
   var PACK_SIZE = 5;          // 팩 1개당 카드 수
