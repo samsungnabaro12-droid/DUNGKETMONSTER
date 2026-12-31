@@ -767,7 +767,7 @@
       '<div class="dks-prev-meta">' + esc(rar) + (elTxt ? ' · ' + esc(elTxt) : '') + (card.hp ? ' · HP ' + card.hp : '') + ' · 보유 ' + cnt + '장</div>' +
       (card.desc ? '<div class="dks-prev-desc">' + esc(card.desc) + '</div>' : '') +
       (isCrown
-        ? '<div class="dks-prev-brag">👑 전 324종 중 단 5장! 황금 크라운 자랑하기</div>'
+        ? '<div class="dks-prev-brag">👑 전 ' + (Array.isArray(window.CARDS) ? window.CARDS.length : 544) + '종 중 단 5장! 황금 크라운 자랑하기</div>'
         : '<div class="dks-prev-brag" style="background:linear-gradient(90deg,#38bdf8,#fbbf24)">✨ ' + esc(card.name || '카드') + ' 크게 보기</div>');
     prev.hidden = false;
     safePlay('tap');
