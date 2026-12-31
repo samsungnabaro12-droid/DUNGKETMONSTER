@@ -1629,10 +1629,7 @@
     }
     var summaryPills =
       '<span class="gacha-pill is-new">NEW <b>' + reveal.newCount + '장</b></span>' +
-      (reveal.dustTotal > 0
-        ? '<span class="gacha-pill is-dust">강화 가루 <b>+' + reveal.dustTotal + '</b></span>'
-        : '') +
-      (reveal.newCount === 0 && reveal.dustTotal === 0
+      (reveal.newCount === 0
         ? '<span class="gacha-pill is-empty">모두 이미 보유 중인 카드였어요</span>'
         : '');
 

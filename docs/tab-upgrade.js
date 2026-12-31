@@ -1263,10 +1263,6 @@
   function resourcesHTML(dust, coins) {
     return (
       '<section class="upg-resources" aria-label="보유 재화">' +
-        '<div class="upg-res is-dust">' +
-          '<span class="upg-res-ico" aria-hidden="true">' + ICON.dust + '</span>' +
-          '<span class="upg-res-txt"><small>강화 가루</small><b>' + fmt(dust) + '</b></span>' +
-        '</div>' +
         '<div class="upg-res is-coin">' +
           '<span class="upg-res-ico" aria-hidden="true">' + ICON.coin + '</span>' +
           '<span class="upg-res-txt"><small>코인</small><b>' + fmt(coins) + '</b></span>' +
