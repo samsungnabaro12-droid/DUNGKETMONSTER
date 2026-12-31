@@ -266,7 +266,11 @@
     filterKind: 'all',   // all | monster | trainer
     filterEl: 'all',     // all | fire | water | grass | lightning | colorless
     filterFav: false,    // true = 즐겨찾기 카드만
-    energy: 'fire'
+    energy: 'fire',
+    autoScope: 'all',        // v1.7 #7: 자동 완성 속성 (all | 11속성)
+    renamingSlot: null,      // v1.7 #8: 이름 편집 중인 슬롯 번호
+    renameDraft: null,       // 이름 입력 중인 값 (리렌더에도 유지)
+    confirmDeleteSlot: null  // v1.7 #8: 삭제 2단계 확인 중인 슬롯 번호
   };
 
   /* ======================================================================
@@ -321,60 +325,270 @@
     return false;
   }
 
-  /* Local balanced-deck composer (used only if GameState.autoBuildDeck is missing/insufficient) */
-  function chooseDeckCards(pool, el, size) {
-    size = size || deckSize();
-    var picked = [], count = {};
-    function add(card, limit) {
-      if (!card || picked.length >= size) return false;
-      var c = count[card.id] || 0;
-      if (c >= limit) return false;
-      count[card.id] = c + 1;
-      picked.push(card);
-      return true;
-    }
-    var monsters = [], trainers = [];
-    for (var i = 0; i < pool.length; i++) {
-      var p = pool[i];
-      if (!p || !p.card) continue;
-      if (isMonsterCard(p.card)) monsters.push(p); else trainers.push(p);
-    }
-    var sameEl = [], otherEl = [];
-    for (var m = 0; m < monsters.length; m++) {
-      if (monsters[m].card.element === el) sameEl.push(monsters[m]); else otherEl.push(monsters[m]);
-    }
-    function feed(list) {
-      for (var a = 0; a < list.length; a++) {
-        var it = list[a], lim = Math.max(1, num(it.limit, 1));
-        for (var b = 0; b < lim; b++) { if (!add(it.card, lim)) break; }
-      }
-    }
-    feed(sameEl.filter(function (p) { return isBasicCard(p.card); }));
-    feed(sameEl.filter(function (p) { return !isBasicCard(p.card); }));
-    feed(trainers);
-    feed(otherEl.filter(function (p) { return isBasicCard(p.card); }));
-    feed(otherEl.filter(function (p) { return !isBasicCard(p.card); }));
-    feed(pool);
-    var hasBasic = false;
-    for (var q = 0; q < picked.length; q++) if (isBasicCard(picked[q])) { hasBasic = true; break; }
-    if (!hasBasic) {
-      for (var r = 0; r < pool.length; r++) {
-        if (isBasicCard(pool[r].card)) { if (picked.length) picked[picked.length - 1] = pool[r].card; else picked.push(pool[r].card); break; }
-      }
-    }
-    return picked.slice(0, size);
-  }
+  /* ======================================================================
+   *  v1.7 #7: 속성 1-클릭 자동 완성 엔진
+   *    · 보유 카드만 · 같은 카드 최대 maxCopies()장 · 기본 몬스터 최소 1장
+   *    · 고른 속성 카드 우선 → 진화 체인(기본→1진화→2진화)이 살아있는 구성
+   *    · 기본/1진화/2진화/EX 밸런스 쿼터로 채우고, 부족하면 무색(트레이너 포함)
+   *      → 다른 속성의 강한 카드 순으로 20장을 맞춥니다.
+   *    · '전체'는 10개 에너지 속성을 각각 구성해 보고 가장 강한 덱의 속성을 자동 선택.
+   * ====================================================================== */
+  var ELEMENT_SCOPE_IDS = ['fire', 'water', 'grass', 'lightning', 'dark', 'psychic', 'fighting', 'metal', 'dragon', 'fairy', 'colorless'];
+  var AUTO_SCOPES = ['all'].concat(ELEMENT_SCOPE_IDS);
+  var AUTO_QUOTA = { basic: 11, stage1: 4, stage2: 2, ex: 4 };
 
-  function composeOwnedDeck(el) {
-    var pool = [];
+  /* 실제 진화 단계 (card.stage 문자열 기준: basic=0, stage1=1, stage2=2) */
+  function autoStageOf(card) {
+    var s = card && card.stage;
+    if (typeof s === 'number') return s >= 2 ? 2 : (s >= 1 ? 1 : 0);
+    var str = String(s == null ? '' : s).toLowerCase();
+    if (str.indexOf('2') >= 0) return 2;
+    if (str.indexOf('1') >= 0) return 1;
+    return (card && card.evolvesFrom) ? 1 : 0;
+  }
+  function atkInfo(card) {
+    var maxDmg = 0, bestEff = 0;
+    var atks = (card && Array.isArray(card.attacks)) ? card.attacks : [];
+    for (var i = 0; i < atks.length; i++) {
+      var a = atks[i] || {};
+      var dmg = num(a.damage, 0);
+      var cost = Array.isArray(a.cost) ? a.cost.length : (typeof a.cost === 'number' ? a.cost : (typeof a.cost === 'string' && a.cost ? 1 : 0));
+      if (dmg > maxDmg) maxDmg = dmg;
+      if (cost > 0 && dmg / cost > bestEff) bestEff = dmg / cost;
+    }
+    return { maxDmg: maxDmg, eff: bestEff };
+  }
+  function rarityRankOf(card) {
+    var r = String((card && card.rarity) || 'C').toUpperCase();
+    return RARITY_RANK[r] || (r === 'CROWN' ? 5 : 0);
+  }
+  function cardPower(card) {
+    if (!card) return 0;
+    if (!isMonsterCard(card)) return 30;
+    var a = atkInfo(card);
+    return num(card.hp, 0) * 0.45 + a.maxDmg * 0.9 + a.eff * 4 + (card.isEx ? 18 : 0) + rarityRankOf(card) * 3;
+  }
+  /* 카드 → 진화 전 카드 id 목록 (기본 → 1진화 순) */
+  function preChainIds(card, byId) {
+    var out = [];
+    var cur = card, guard = 0;
+    while (cur && cur.evolvesFrom && guard < 6) {
+      var pre = byId[cur.evolvesFrom];
+      if (!pre) break;
+      out.unshift(pre.id);
+      cur = pre; guard++;
+    }
+    return out;
+  }
+  function ownedCaps() {
+    var caps = {};
     var list = allCards();
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
-      if (!c) continue;
-      var owned = ownedCount(c.id);
-      if (owned > 0) pool.push({ card: c, limit: Math.min(owned, maxCopies()) });
+      if (!c || !c.id) continue;
+      var own = ownedCount(c.id);
+      if (own > 0) caps[c.id] = Math.min(own, maxCopies());
     }
-    return chooseDeckCards(pool, el, deckSize()).map(function (c) { return c.id; });
+    return caps;
+  }
+
+  function buildElementDeck(scopeEl, caps) {
+    var size = deckSize();
+    var all = allCards();
+    var byId = {}, info = {}, cands = [];
+    for (var i = 0; i < all.length; i++) {
+      var c0 = all[i];
+      if (c0 && c0.id) byId[c0.id] = c0;
+    }
+    // 진화 보너스: 보유 중인 진화 카드가 있는 기본/1진화 카드에 가산점
+    var hasOwnedChild = {}, hasOwnedGrand = {};
+    for (var p = 0; p < all.length; p++) {
+      var ch = all[p];
+      if (!ch || !ch.id || !ch.evolvesFrom) continue;
+      if (!(caps[ch.id] > 0)) continue;
+      hasOwnedChild[ch.evolvesFrom] = true;
+      var gp = byId[ch.evolvesFrom];
+      if (gp && gp.evolvesFrom) hasOwnedGrand[gp.evolvesFrom] = true;
+    }
+    for (var k = 0; k < all.length; k++) {
+      var card = all[k];
+      if (!card || !card.id) continue;
+      var lim = caps[card.id] || 0;
+      if (lim <= 0) continue;
+      var mon = isMonsterCard(card);
+      var st = mon ? autoStageOf(card) : -1;
+      var same = card.element === scopeEl;
+      var col = card.element === 'colorless';
+      var tier;
+      if (same) {
+        if (mon && st === 0) tier = 1000;
+        else if (mon && st === 1) tier = 930;
+        else if (mon && st >= 2) tier = 900;
+        else tier = 780;
+      } else if (col) {
+        if (mon && st === 0) tier = 640;
+        else if (mon && st === 1) tier = 580;
+        else if (mon && st >= 2) tier = 540;
+        else tier = 500;
+      } else {
+        if (mon && st === 0) tier = 280;
+        else if (mon && st === 1) tier = 250;
+        else if (mon && st >= 2) tier = 230;
+        else tier = 170;
+      }
+      var pw = cardPower(card);
+      var bonus = 0;
+      if (mon && st === 0) {
+        if (hasOwnedGrand[card.id]) bonus = 46;
+        else if (hasOwnedChild[card.id]) bonus = 30;
+      } else if (mon && st === 1 && hasOwnedChild[card.id]) {
+        bonus = 26;
+      }
+      var cand = {
+        card: card, id: card.id, limit: lim, mon: mon, stage: st, ex: !!card.isEx,
+        power: pw, chain: (mon && st > 0) ? preChainIds(card, byId) : [],
+        score: tier + bonus + pw * 0.1
+      };
+      info[card.id] = cand;
+      cands.push(cand);
+    }
+    cands.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return String(a.id) < String(b.id) ? -1 : (String(a.id) > String(b.id) ? 1 : 0);
+    });
+
+    var picked = [], count = {};
+    var cat = { basic: 0, stage1: 0, stage2: 0, tr: 0, ex: 0 };
+    function room() { return picked.length < size; }
+    function addOne(cand) {
+      if (!room()) return false;
+      var cur = count[cand.id] || 0;
+      if (cur >= cand.limit) return false;
+      count[cand.id] = cur + 1;
+      picked.push(cand.id);
+      if (cand.mon) {
+        if (cand.stage === 0) cat.basic++;
+        else if (cand.stage >= 2) cat.stage2++;
+        else cat.stage1++;
+      } else cat.tr++;
+      if (cand.ex) cat.ex++;
+      return true;
+    }
+    function removeLast() {
+      var oid = picked.pop();
+      var oi = info[oid];
+      if (!oi) return;
+      count[oid] = Math.max(0, (count[oid] || 1) - 1);
+      if (oi.mon) {
+        if (oi.stage === 0) cat.basic = Math.max(0, cat.basic - 1);
+        else if (oi.stage >= 2) cat.stage2 = Math.max(0, cat.stage2 - 1);
+        else cat.stage1 = Math.max(0, cat.stage1 - 1);
+      } else cat.tr = Math.max(0, cat.tr - 1);
+      if (oi.ex) cat.ex = Math.max(0, cat.ex - 1);
+    }
+    function chainAvailable(cand) {
+      for (var i2 = 0; i2 < cand.chain.length; i2++) if (!(caps[cand.chain[i2]] > 0)) return false;
+      return true;
+    }
+    function quotaOK(cand) {
+      if (cand.ex && cat.ex >= AUTO_QUOTA.ex) return false;
+      if (cand.mon) {
+        if (cand.stage === 0 && cat.basic >= AUTO_QUOTA.basic) return false;
+        if (cand.stage === 1 && cat.stage1 >= AUTO_QUOTA.stage1) return false;
+        if (cand.stage >= 2 && cat.stage2 >= AUTO_QUOTA.stage2) return false;
+      }
+      return true;
+    }
+    /* 진화 전 카드가 덱에 없으면 먼저 넣어 체인을 살립니다 */
+    function ensureChain(cand, strict) {
+      for (var i3 = 0; i3 < cand.chain.length; i3++) {
+        var pid = cand.chain[i3];
+        if ((count[pid] || 0) > 0) continue;
+        var pc = info[pid];
+        if (!pc) return false;
+        if (strict && !quotaOK(pc)) return false;
+        if (!addOne(pc)) return false;
+      }
+      return true;
+    }
+
+    // 1차: 밸런스 쿼터 + 살아있는 진화 체인만
+    for (var a1 = 0; a1 < cands.length && room(); a1++) {
+      var c1 = cands[a1];
+      if (c1.mon && c1.stage > 0 && !chainAvailable(c1)) continue;
+      while (room() && (count[c1.id] || 0) < c1.limit && quotaOK(c1)) {
+        if (c1.mon && c1.stage > 0 && !ensureChain(c1, true)) break;
+        if (!addOne(c1)) break;
+      }
+    }
+    // 2차: 쿼터 해제 (진화 체인이 살아있는 카드만)
+    for (var a2 = 0; a2 < cands.length && room(); a2++) {
+      var c2 = cands[a2];
+      if (c2.mon && c2.stage > 0 && !chainAvailable(c2)) continue;
+      while (room() && (count[c2.id] || 0) < c2.limit) {
+        if (c2.mon && c2.stage > 0 && !ensureChain(c2, false)) break;
+        if (!addOne(c2)) break;
+      }
+    }
+    // 3차: 남은 보유 카드로 자리 채우기 (체인 불가 카드도 마지막엔 허용)
+    for (var a3 = 0; a3 < cands.length && room(); a3++) {
+      var c3 = cands[a3];
+      while (room() && (count[c3.id] || 0) < c3.limit) { if (!addOne(c3)) break; }
+    }
+    // 기본 몬스터 최소 1장 보장
+    var hasBasic = false;
+    for (var q = 0; q < picked.length; q++) {
+      var qc = info[picked[q]];
+      if (qc && qc.mon && qc.stage === 0) { hasBasic = true; break; }
+    }
+    if (!hasBasic) {
+      var repl = null;
+      for (var r = 0; r < cands.length; r++) if (cands[r].mon && cands[r].stage === 0) { repl = cands[r]; break; }
+      if (repl) {
+        if (picked.length >= size && picked.length) removeLast();
+        if (!addOne(repl)) { picked.push(repl.id); count[repl.id] = 1; }
+      }
+    }
+
+    var stats = { basic: 0, stage1: 0, stage2: 0, ex: 0, trainer: 0, same: 0, color: 0, other: 0, power: 0 };
+    for (var s = 0; s < picked.length; s++) {
+      var ic = info[picked[s]];
+      if (!ic) continue;
+      stats.power += ic.power;
+      if (ic.card.element === scopeEl) stats.same++;
+      else if (ic.card.element === 'colorless') stats.color++;
+      else stats.other++;
+      if (ic.mon) {
+        if (ic.stage === 0) stats.basic++;
+        else if (ic.stage === 1) stats.stage1++;
+        else stats.stage2++;
+      } else stats.trainer++;
+      if (ic.ex) stats.ex++;
+    }
+    return { ids: picked, scope: scopeEl, stats: stats };
+  }
+
+  function buildAutoDeck(scope) {
+    var caps = ownedCaps();
+    var totalOwned = 0;
+    for (var id in caps) if (Object.prototype.hasOwnProperty.call(caps, id)) totalOwned += caps[id];
+    if (totalOwned <= 0) return null;
+    if (scope !== 'all' && ELEMENT_SCOPE_IDS.indexOf(scope) >= 0) {
+      var one = buildElementDeck(scope, caps);
+      if (one) one.requested = scope;
+      return one;
+    }
+    // 전체: 10개 에너지 속성을 각각 구성해 보고 가장 강한 덱의 속성을 자동 선택
+    //  (장수 → 고른 속성 카드 수(에너지 응집도) → 전투력 순)
+    var best = null, bestKey = -1;
+    for (var i = 0; i < ENERGY_ELEMENTS.length; i++) {
+      var res = buildElementDeck(ENERGY_ELEMENTS[i], caps);
+      if (!res || !res.ids.length) continue;
+      var key = res.ids.length * 100000 + res.stats.same * 100 + res.stats.power;
+      if (key > bestKey) { bestKey = key; best = res; }
+    }
+    if (best) best.requested = 'all';
+    return best;
   }
 
   /* ======================================================================
@@ -426,7 +640,7 @@
     paint();
   }
 
-  function saveDeck(auto) {
+  function saveDeck(auto, quiet) {
     var v = validate(D.deckIds);
     if (!v.ok) {
       toast(v.issues[0] || '덱을 20장으로 완성해 주세요');
@@ -446,40 +660,72 @@
     }
     D.savedIds = D.deckIds.slice();
     audio('coin');
-    toast(auto ? '20장 완성! 덱이 자동 저장됐어요 ' : '20장 완성! 덱이 저장됐어요 ');
+    if (!quiet) toast(auto ? '20장 완성! 덱이 자동 저장됐어요 ' : '20장 완성! 덱이 저장됐어요 ');
     refreshHeader();
     paint();
     return true;
   }
 
-  function autoBuild() {
-    var el = D.energy || 'fire';
-    var beforeEnergy = getStoredEnergy();
-    var ids = null;
-    try {
-      if (window.GameState && typeof window.GameState.autoBuildDeck === 'function') {
-        var r = window.GameState.autoBuildDeck(el);
-        var g = window.GameState.getDeck ? window.GameState.getDeck() : null;
-        if ((!r || r.ok !== false) && Array.isArray(g) && g.length && validate(g).ok) ids = g.slice();
-      }
-    } catch (e) {}
-    if (!ids) {
-      var local = composeOwnedDeck(el);
-      if (local && local.length) ids = local;
+  function autoSummaryText(reqScope, res, v) {
+    var size = deckSize();
+    var st = res.stats || {};
+    var n = res.ids.length;
+    var elName = elInfo(res.scope).name;
+    if (n < size) {
+      return '자동 완성 ' + n + '/' + size + '장 · ' + (st.same > 0 ? (elName + ' 카드가 부족해요') : '보유 카드가 부족해요') + '!';
     }
-    if (!ids || !ids.length) {
-      toast('자동 완성할 카드가 부족해요. 가챠에서 카드를 더 모아보세요!');
+    if (v && !v.ok) {
+      return '자동 완성 실패 · ' + (v.issues[0] || '덱을 확인해 주세요');
+    }
+    var parts = [];
+    if (st.basic) parts.push('기본 ' + st.basic);
+    if (st.stage1) parts.push('1진화 ' + st.stage1);
+    if (st.stage2) parts.push('2진화 ' + st.stage2);
+    if (st.trainer) parts.push('트레이너 ' + st.trainer);
+    var body = parts.join(' · ');
+    if (st.ex) body += ' (EX ' + st.ex + ')';
+    var head;
+    if (reqScope === 'all') head = st.same > 0 ? ('전체 자동 완성 → ' + elName + ' 덱!') : '전체 자동 완성!';
+    else if (st.same > 0) head = elName + ' 자동 완성!';
+    else head = elName + ' 카드가 없어 보유 카드로 완성!';
+    return head + ' ' + body;
+  }
+
+  function autoBuildScope(scope) {
+    if (AUTO_SCOPES.indexOf(scope) < 0) scope = D.autoScope || 'all';
+    if (AUTO_SCOPES.indexOf(scope) < 0) scope = 'all';
+    var res = null;
+    try { res = buildAutoDeck(scope); } catch (e) { res = null; }
+    if (!res || !res.ids || !res.ids.length) {
+      toast('자동 완성할 보유 카드가 없어요. 가챠에서 카드를 모아보세요!');
       audio('tap');
       return;
     }
-    if (beforeEnergy !== el) persistEnergy(el);
-    D.deckIds = ids.slice();
+    var ids = res.ids.slice();
+    var cards = [];
+    for (var i = 0; i < ids.length; i++) { var c = cardById(ids[i]); if (c) cards.push(c); }
+    // 에너지 타입: 고른 속성이 덱 중심이면 그 속성, 아니면 덱 다수 속성
+    var pickEl = res.scope;
+    var energyEl = null;
+    if (ENERGY_ELEMENTS.indexOf(pickEl) >= 0 && res.stats && res.stats.same > 0) energyEl = pickEl;
+    else {
+      var dom = dominantEnergy(cards);
+      if (dom && ENERGY_ELEMENTS.indexOf(dom) >= 0) energyEl = dom;
+    }
+    if (!energyEl && ENERGY_ELEMENTS.indexOf(pickEl) >= 0) energyEl = pickEl;
+    if (energyEl && getStoredEnergy() !== energyEl) { D.energy = energyEl; persistEnergy(energyEl); }
+    else if (energyEl) D.energy = energyEl;
+
+    D.deckIds = ids;
+    D.renamingSlot = null; D.renameDraft = null; D.confirmDeleteSlot = null;
     var v = validate(D.deckIds);
+    var summary = autoSummaryText(scope, res, v);
     if (v.ok) {
-      saveDeck(true);
+      saveDeck(true, true);  // 자동 저장(토스트는 아래 요약 한 번만)
+      toast(summary);
     } else {
       audio('tap');
-      toast('자동 완성: ' + D.deckIds.length + '장 구성 · ' + (v.issues[0] || ''));
+      toast(summary);
       paint();
     }
   }
@@ -611,8 +857,218 @@
       paint();
       return;
     }
-    saveDeck(true);
+    saveDeck(true, true);
     toast(reco.emoji + ' ' + reco.label + ' 추천 덱 적용 완료! (보유 카드 우선 · 기본 몬스터 보장)');
+  }
+
+  /* ======================================================================
+   *  v1.7 #8: 저장된 덱 슬롯 미리보기 · 이름 변경 · 삭제
+   *    localStorage 'ep_local_deck_slots_v1' — features.js / tab-battle.js 와 동일 스키마
+   *    [{ slot: 1~20, name: '슬롯 이름', deck: [cardId...], updatedAt: unixSec }]
+   * ====================================================================== */
+  var SLOTS_KEY = 'ep_local_deck_slots_v1';
+  var SLOT_NAME_MAX = 20;
+
+  function readSlotRecords() {
+    try {
+      var raw = window.localStorage ? window.localStorage.getItem(SLOTS_KEY) : null;
+      if (!raw) return [];
+      var arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+  function writeSlotRecords(list) {
+    try {
+      if (window.localStorage) { window.localStorage.setItem(SLOTS_KEY, JSON.stringify(list)); return true; }
+    } catch (e) {}
+    return false;
+  }
+  function slotDeckOf(rec) {
+    if (!rec || typeof rec !== 'object') return [];
+    if (Array.isArray(rec.deck)) return rec.deck;
+    if (Array.isArray(rec.cards)) return rec.cards;
+    return [];
+  }
+  function slotNoOf(rec, idx) {
+    var n = Number(rec && rec.slot);
+    return (isFinite(n) && n > 0) ? Math.floor(n) : (idx + 1);
+  }
+  function slotNameOf(rec, slot) {
+    var n = rec && rec.name != null ? String(rec.name).replace(/\s+/g, ' ').trim() : '';
+    return n ? n.slice(0, SLOT_NAME_MAX) : ((slot || 1) + '번 덱');
+  }
+  function findSlotIndex(list, slot) {
+    for (var i = 0; i < list.length; i++) if (slotNoOf(list[i], i) === Number(slot)) return i;
+    return -1;
+  }
+  function slotListForDisplay() {
+    var raw = readSlotRecords(), out = [];
+    for (var i = 0; i < raw.length; i++) {
+      var rec = raw[i];
+      if (!rec || typeof rec !== 'object') continue;
+      var deck = slotDeckOf(rec);
+      if (!deck.length) continue;
+      var slot = slotNoOf(rec, i);
+      out.push({ slot: slot, name: slotNameOf(rec, slot), deck: deck, updatedAt: Number(rec.updatedAt) || 0 });
+    }
+    out.sort(function (a, b) { return a.slot - b.slot; });
+    return out;
+  }
+  function currentRenameValue() {
+    var v = D.renameDraft;
+    try {
+      var inp = (D.root && D.root.querySelector) ? D.root.querySelector('[data-role="slot-name-input"]') : null;
+      if (inp && inp.value != null) v = inp.value;
+    } catch (e) {}
+    return v == null ? '' : String(v);
+  }
+
+  function renameSlot(slot, value) {
+    slot = Number(slot);
+    var list = readSlotRecords();
+    var idx = findSlotIndex(list, slot);
+    D.renamingSlot = null; D.renameDraft = null;
+    if (idx < 0) { toast('슬롯을 찾을 수 없어요'); paint(); return false; }
+    var rec = list[idx];
+    var name = String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, SLOT_NAME_MAX);
+    if (!name) name = (slotNoOf(rec, idx) + '번 덱');
+    if (name === slotNameOf(rec, slot) && rec.name != null) { audio('tap'); paint(); return true; }
+    rec.name = name;
+    rec.updatedAt = Math.floor(Date.now() / 1000);
+    var ok = writeSlotRecords(list);
+    audio('tap');
+    toast(ok ? ('덱 이름을 "' + name + '"(으)로 바꿨어요') : '이름을 저장하지 못했어요');
+    paint();
+    return ok;
+  }
+
+  function deleteSlot(slot) {
+    slot = Number(slot);
+    var list = readSlotRecords();
+    var idx = findSlotIndex(list, slot);
+    D.confirmDeleteSlot = null;
+    if (idx < 0) { toast('이미 없는 슬롯이에요'); paint(); return false; }
+    var nm = slotNameOf(list[idx], slot);
+    list.splice(idx, 1);
+    var ok = writeSlotRecords(list);
+    if (D.renamingSlot === slot) { D.renamingSlot = null; D.renameDraft = null; }
+    audio('tap');
+    toast(ok ? (slot + '번 슬롯 "' + nm + '" 삭제했어요') : '삭제하지 못했어요');
+    paint();
+    return ok;
+  }
+
+  function loadSlot(slot) {
+    slot = Number(slot);
+    var list = readSlotRecords();
+    var idx = findSlotIndex(list, slot);
+    if (idx < 0) { toast('슬롯을 찾을 수 없어요'); return; }
+    var deck = slotDeckOf(list[idx]).slice();
+    if (!deck.length) { toast('빈 슬롯이에요'); return; }
+    var nm = slotNameOf(list[idx], slot);
+    D.renamingSlot = null; D.renameDraft = null; D.confirmDeleteSlot = null;
+    D.deckIds = deck;
+    var v = validate(D.deckIds);
+    if (v.ok) {
+      var cards = [];
+      for (var i = 0; i < deck.length; i++) { var c = cardById(deck[i]); if (c) cards.push(c); }
+      var de = dominantEnergy(cards);
+      if (de && ENERGY_ELEMENTS.indexOf(de) >= 0) { D.energy = de; persistEnergy(de); }
+      saveDeck(true, true);
+      toast(slot + '번 덱 "' + nm + '" 불러왔어요! 20장 완성!');
+      paint();
+    } else {
+      audio('tap');
+      toast('"' + nm + '" 불러옴 · ' + (v.issues[0] || '덱을 확인해 주세요'));
+      paint();
+    }
+  }
+
+  function slotMetaText(item) {
+    var deck = item.deck, basics = 0;
+    var els = {}, bestEl = null, bn = 0;
+    for (var i = 0; i < deck.length; i++) {
+      var c = cardById(deck[i]);
+      if (!c) continue;
+      if (isBasicCard(c)) basics++;
+      if (isMonsterCard(c) && c.element && c.element !== 'colorless') els[c.element] = (els[c.element] || 0) + 1;
+    }
+    for (var k in els) if (els[k] > bn) { bn = els[k]; bestEl = k; }
+    var parts = [deck.length + '장'];
+    if (basics) parts.push('기본 ' + basics);
+    if (bestEl) parts.push(elInfo(bestEl).name + ' 중심');
+    return parts.join(' · ');
+  }
+
+  /* 대표 카드: 덱에서 가장 강한 몬스터(EX·레어 가산) → 몬스터가 없으면 첫 카드 */
+  function slotLeadCard(deck) {
+    var best = null, bestScore = -1, first = null;
+    for (var i = 0; i < deck.length; i++) {
+      var c = cardById(deck[i]);
+      if (!c) continue;
+      if (!first) first = c;
+      if (!isMonsterCard(c)) continue;
+      var sc = cardPower(c) + (c.isEx ? 30 : 0) + rarityRankOf(c) * 10;
+      if (sc > bestScore) { bestScore = sc; best = c; }
+    }
+    return best || first;
+  }
+
+  function slotCardHTML(item) {
+    var slot = item.slot;
+    var renaming = D.renamingSlot === slot;
+    var confirming = D.confirmDeleteSlot === slot;
+    var lead = slotLeadCard(item.deck);
+    var rc = lead ? rarityColor(lead) : '#94a3b8';
+    var noTxt = slot < 10 ? '0' + slot : String(slot);
+    var nameVal = (renaming && D.renameDraft != null) ? D.renameDraft : item.name;
+    var h = '<div class="dck-slot' + (confirming ? ' is-confirm' : '') + '" data-slot="' + slot + '">' +
+      '<button type="button" class="dck-slot-lead" data-act="load-slot" data-slot="' + slot + '" style="border-color:' + rc + '" aria-label="' + esc(item.name) + ' 덱 불러오기" title="' + esc(item.name) + ' 불러오기">' +
+        '<span class="dck-slot-art">' + (lead ? artHTML(lead) : '<span class="dck-art-fb">?</span>') + '</span>' +
+        '<span class="dck-slot-no">' + noTxt + '</span>' +
+      '</button>' +
+      '<div class="dck-slot-body">';
+    if (renaming) {
+      h += '<div class="dck-slot-rename">' +
+        '<input class="dck-slot-input" type="text" maxlength="' + SLOT_NAME_MAX + '" data-role="slot-name-input" data-slot="' + slot + '" value="' + esc(nameVal) + '" placeholder="' + slot + '번 덱" aria-label="' + slot + '번 덱 새 이름" autocomplete="off" enterkeyhint="done">' +
+        '<button type="button" class="dck-slot-btn dck-slot-btn--ok" data-act="confirm-rename" data-slot="' + slot + '">확인</button>' +
+        '<button type="button" class="dck-slot-btn" data-act="cancel-rename" data-slot="' + slot + '">취소</button>' +
+        '</div>';
+    } else {
+      h += '<div class="dck-slot-name">' + esc(item.name) + '</div>';
+    }
+    h += '<div class="dck-slot-meta">' + esc(slotMetaText(item)) + '</div>';
+    if (!renaming) {
+      if (confirming) {
+        h += '<div class="dck-slot-acts">' +
+          '<button type="button" class="dck-slot-btn dck-slot-btn--danger" data-act="confirm-delete-slot" data-slot="' + slot + '">진짜 삭제</button>' +
+          '<button type="button" class="dck-slot-btn" data-act="cancel-delete-slot" data-slot="' + slot + '">취소</button>' +
+          '</div>';
+      } else {
+        h += '<div class="dck-slot-acts">' +
+          '<button type="button" class="dck-slot-btn dck-slot-btn--load" data-act="load-slot" data-slot="' + slot + '">불러오기</button>' +
+          '<button type="button" class="dck-slot-btn" data-act="start-rename-slot" data-slot="' + slot + '">이름</button>' +
+          '<button type="button" class="dck-slot-btn dck-slot-btn--danger-ghost" data-act="ask-delete-slot" data-slot="' + slot + '">삭제</button>' +
+          '</div>';
+      }
+    }
+    h += '</div></div>';
+    return h;
+  }
+
+  function slotsSecHTML() {
+    var items = slotListForDisplay();
+    var h = '<div class="dck-slots-sec">' +
+      '<div class="dck-sec-title">내 덱 슬롯 <span class="dck-sec-sub">' + (items.length ? (items.length + '개 저장됨 · 대표 카드 · 이름 · 삭제') : '아직 저장된 슬롯이 없어요') + '</span></div>';
+    if (!items.length) {
+      h += '<div class="dck-slots-empty">저장된 덱 슬롯이 없어요.<br>위쪽 <b>덱 슬롯</b> 메뉴에서 현재 덱을 슬롯에 저장하면, 여기에 대표 카드와 함께 나타나요!</div>';
+      h += '</div>';
+      return h;
+    }
+    h += '<div class="dck-slots">';
+    for (var i = 0; i < items.length; i++) h += slotCardHTML(items[i]);
+    h += '</div></div>';
+    return h;
   }
 
   /* ======================================================================
@@ -680,24 +1136,34 @@
         '<div class="dck-energy-opts">' + elBtns + '</div>' +
       '</div>' +
       '<div class="dck-statusline ' + statusCls + '">' + esc(statusTxt) + '</div>' +
-      recoBarHTML() +
+      autoBarHTML() +
       '<div class="dck-btnrow">' +
-        '<button type="button" class="dck-btn dck-btn--auto" data-act="auto-build"> 자동 완성</button>' +
         '<button type="button" class="' + saveCls + '" data-act="save-deck">' + saveLabel + '</button>' +
         '<button type="button" class="dck-btn dck-btn--clear" data-act="clear-deck" aria-label="덱 비우기">비우기</button>' +
       '</div>' +
       '</div>';
   }
 
-  function recoBarHTML() {
-    var chips = '';
-    for (var i = 0; i < RECO_ELEMENTS.length; i++) {
-      var r = RECO_ELEMENTS[i];
-      chips += '<button type="button" class="dck-reco-chip" data-act="reco-deck" data-kind="' + r.id + '" aria-label="' + esc(r.label) + ' 추천 덱 자동 완성" title="' + esc(r.label) + ' 추천 덱"><span aria-hidden="true">' + r.emoji + '</span>' + esc(r.label) + '</button>';
+  /* v1.7 #7: 속성 선택 1-클릭 자동 완성 바 (전체 + 11속성 + 화폐둥 퀵칩) */
+  function autoBarHTML() {
+    var opts = '';
+    for (var i = 0; i < AUTO_SCOPES.length; i++) {
+      var id = AUTO_SCOPES[i];
+      var label = id === 'all' ? '전체 (최적 속성 자동)' : elInfo(id).name;
+      opts += '<option value="' + id + '"' + (D.autoScope === id ? ' selected' : '') + '>' + esc(label) + '</option>';
     }
-    return '<div class="dck-reco-bar" role="group" aria-label="원클릭 추천 덱">' +
-      '<div class="dck-reco-head"><span class="dck-reco-label">원클릭 추천 덱</span><span class="dck-reco-sub">누르면 20장 자동 완성</span></div>' +
-      '<div class="dck-reco-chips">' + chips + '</div>' +
+    var cur = null;
+    for (var j = 0; j < RECO_ELEMENTS.length; j++) if (RECO_ELEMENTS[j].id === 'currency') cur = RECO_ELEMENTS[j];
+    var curLabel = cur ? (cur.emoji + ' ' + cur.label) : '화폐둥';
+    return '<div class="dck-auto-bar" role="group" aria-label="속성별 덱 자동 완성">' +
+      '<div class="dck-auto-head">' +
+        '<span class="dck-auto-label">자동 완성 <em>속성 고르고 20장 뚝딱!</em></span>' +
+        '<button type="button" class="dck-auto-cur" data-act="reco-deck" data-kind="currency" aria-label="화폐둥 추천 덱 자동 완성" title="화폐둥 추천 덱">' + esc(curLabel) + '</button>' +
+      '</div>' +
+      '<div class="dck-auto-row">' +
+        '<select class="dck-auto-select" data-role="auto-el" aria-label="자동 완성할 덱 속성">' + opts + '</select>' +
+        '<button type="button" class="dck-auto-go" data-act="auto-build-scope">자동 완성</button>' +
+      '</div>' +
       '</div>';
   }
 
@@ -847,6 +1313,7 @@
           '<div class="dck-sec-title">현재 덱 <span class="dck-sec-sub">카드를 탭하면 1장씩 빠져요</span></div>' +
           '<div class="dck-strip">' + stripHTML() + '</div>' +
         '</div>' +
+        slotsSecHTML() +
         '<div class="dck-strip-sec">' +
           '<div class="dck-sec-title">보유 카드 <span class="dck-sec-sub">' + filteredCount + '종 · 탭해서 덱에 추가</span></div>' +
           filtersHTML() +
@@ -858,6 +1325,16 @@
     if (sl) {
       var ns = D.root.querySelector ? D.root.querySelector('.dck-strip') : null;
       if (ns) ns.scrollLeft = sl;
+    }
+    // 이름 편집 중이면 입력칸으로 포커스 + 전체 선택
+    if (D.renamingSlot != null && D.root.querySelector) {
+      try {
+        var inp = D.root.querySelector('[data-role="slot-name-input"]');
+        if (inp && typeof inp.focus === 'function') {
+          inp.focus();
+          if (typeof inp.select === 'function') inp.select();
+        }
+      } catch (e) {}
     }
   }
 
@@ -875,8 +1352,23 @@
   }
 
   function onRootKeyDown(ev) {
+    var tgt = ev && ev.target;
+    // v1.7 #8: 슬롯 이름 입력칸 — Enter 저장 / Esc 취소
+    if (tgt && tgt.getAttribute && tgt.getAttribute('data-role') === 'slot-name-input') {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        renameSlot(Number(tgt.getAttribute('data-slot')), tgt.value);
+        return;
+      }
+      if (ev.key === 'Escape' || ev.key === 'Esc') {
+        ev.preventDefault();
+        D.renamingSlot = null; D.renameDraft = null;
+        paint();
+        return;
+      }
+    }
     if (!ev || (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Spacebar')) return;
-    var t = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-act]') : null;
+    var t = tgt && typeof tgt.closest === 'function' ? tgt.closest('[data-act]') : null;
     if (!t) return;
     // 실제 <button>은 브라우저 기본 동작(click)에 맡긴다
     if (String(t.tagName || '').toUpperCase() === 'BUTTON') return;
@@ -884,6 +1376,25 @@
     if (act === 'add-card') {
       ev.preventDefault();
       addCard(t.getAttribute('data-id'));
+    }
+  }
+
+  /* v1.7 #7: 자동 완성 속성 <select> 변경 */
+  function onRootChange(ev) {
+    var t = ev && ev.target;
+    if (!t || !t.getAttribute) return;
+    if (t.getAttribute('data-role') === 'auto-el') {
+      var val = String(t.value || 'all');
+      D.autoScope = AUTO_SCOPES.indexOf(val) >= 0 ? val : 'all';
+      audio('tap');
+    }
+  }
+
+  /* v1.7 #8: 슬롯 이름 입력 중인 값 저장 (리렌더에도 유지) */
+  function onRootInput(ev) {
+    var t = ev && ev.target;
+    if (t && t.getAttribute && t.getAttribute('data-role') === 'slot-name-input') {
+      D.renameDraft = String(t.value == null ? '' : t.value);
     }
   }
 
@@ -914,10 +1425,43 @@
         setEnergy(t.getAttribute('data-el'));
         return;
       case 'auto-build':
-        autoBuild();
+      case 'auto-build-scope':
+        autoBuildScope(D.autoScope || 'all');
         return;
       case 'reco-deck':
         applyRecommendedDeck(t.getAttribute('data-kind'));
+        return;
+      case 'load-slot':
+        loadSlot(Number(t.getAttribute('data-slot')));
+        return;
+      case 'start-rename-slot':
+        D.renamingSlot = Number(t.getAttribute('data-slot'));
+        D.renameDraft = null;
+        D.confirmDeleteSlot = null;
+        audio('tap');
+        paint();
+        return;
+      case 'confirm-rename':
+        renameSlot(Number(t.getAttribute('data-slot')), currentRenameValue());
+        return;
+      case 'cancel-rename':
+        D.renamingSlot = null; D.renameDraft = null;
+        audio('tap');
+        paint();
+        return;
+      case 'ask-delete-slot':
+        D.confirmDeleteSlot = Number(t.getAttribute('data-slot'));
+        D.renamingSlot = null; D.renameDraft = null;
+        audio('tap');
+        paint();
+        return;
+      case 'confirm-delete-slot':
+        deleteSlot(Number(t.getAttribute('data-slot')));
+        return;
+      case 'cancel-delete-slot':
+        D.confirmDeleteSlot = null;
+        audio('tap');
+        paint();
         return;
       case 'save-deck':
         saveDeck(false);
@@ -976,27 +1520,54 @@
 .dck-statusline.is-ok { color: #86efac; background: rgba(74,222,128,.1); border: 1px solid rgba(74,222,128,.3); }
 .dck-statusline.is-warn { color: #fcd34d; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.25); }
 
-.dck-reco-bar { margin-bottom: 8px; padding: 9px 10px; border-radius: 14px; border: 1px solid rgba(251,191,36,.34); background: linear-gradient(180deg, rgba(40,52,86,.55), rgba(13,20,36,.68)); }
-.dck-reco-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
-.dck-reco-label { font-family: 'Jua','Pretendard',sans-serif; font-size: 13.5px; color: #ffe699; }
-.dck-reco-sub { font-size: 10.5px; color: var(--dck-muted); }
-.dck-reco-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.dck-reco-chip { display: inline-flex; align-items: center; gap: 3px; min-height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(148,163,184,.35); background: rgba(15,23,42,.82); color: #e2e8f0; font-family: 'Pretendard',sans-serif; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
-.dck-reco-chip span { font-size: 14px; line-height: 1; }
-.dck-reco-chip:active { transform: scale(.95); }
-.dck-reco-chip[data-kind="currency"] { border-color: rgba(94,234,212,.5); color: #99f6e4; background: rgba(13,44,48,.75); }
-.dck-btnrow { display: grid; grid-template-columns: 1.3fr 1fr auto; gap: 8px; }
+.dck-auto-bar { padding: 9px 10px; border-radius: 14px; border: 1px solid rgba(251,191,36,.34); background: linear-gradient(180deg, rgba(40,52,86,.55), rgba(13,20,36,.68)); display: flex; flex-direction: column; gap: 7px; }
+.dck-auto-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dck-auto-label { font-family: 'Jua','Pretendard',sans-serif; font-size: 13.5px; color: #ffe699; white-space: nowrap; }
+.dck-auto-label em { font-style: normal; font-family: 'Pretendard',sans-serif; font-size: 10.5px; font-weight: 700; color: var(--dck-muted); margin-left: 5px; }
+.dck-auto-cur { flex-shrink: 0; min-height: 30px; padding: 0 9px; border-radius: 999px; border: 1px solid rgba(94,234,212,.5); color: #99f6e4; background: rgba(13,44,48,.75); font-family: 'Pretendard',sans-serif; font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.dck-auto-cur:active { transform: scale(.95); }
+.dck-auto-row { display: flex; gap: 6px; align-items: stretch; }
+.dck-auto-select { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1.5px solid rgba(148,163,184,.4); background: #0f172a; color: #f8fafc; font-family: 'Pretendard',sans-serif; font-weight: 800; font-size: 14px; padding: 0 10px; }
+.dck-auto-select:focus-visible { outline: 2px solid var(--dck-gold); outline-offset: 2px; }
+.dck-auto-go { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border-radius: 12px; border: none; color: #0b1020; background: linear-gradient(135deg, #7dd3fc, #38bdf8 60%, #0ea5e9); box-shadow: 0 6px 16px rgba(56,189,248,.28); font-family: 'Jua', 'Pretendard', sans-serif; font-size: 15.5px; cursor: pointer; white-space: nowrap; }
+.dck-auto-go:active { transform: scale(.96); }
+.dck-btnrow { display: grid; grid-template-columns: 1.9fr auto; gap: 8px; }
 .dck-btn { min-height: 48px; border-radius: 14px; border: 1px solid var(--dck-border); font-family: 'Jua', 'Pretendard', sans-serif; font-size: 16px; cursor: pointer; padding: 0 10px; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 5px; }
 .dck-btn:active { transform: scale(.97); }
-.dck-btn--auto { border: none; color: #0b1020; background: linear-gradient(135deg, #7dd3fc, #38bdf8 60%, #0ea5e9); box-shadow: 0 6px 16px rgba(56,189,248,.28); }
 .dck-btn--save { background: var(--dck-surface2); color: #f8fafc; }
 .dck-btn--save.is-ready { border: none; color: #1a1306; background: linear-gradient(135deg, #fde68a, #fbbf24 45%, #f59e0b); box-shadow: 0 6px 16px rgba(251,191,36,.3); }
 .dck-btn--save.is-saved { color: #86efac; border-color: rgba(74,222,128,.4); background: rgba(74,222,128,.1); }
 .dck-btn--clear { background: rgba(255,255,255,.05); color: #cbd5e1; min-width: 48px; padding: 0 12px; font-size: 15px; }
 
 .dck-strip-sec { min-width: 0; }
-.dck-sec-title { font-size: 13px; font-weight: 800; color: var(--dck-muted); display: flex; align-items: baseline; gap: 8px; margin: 0 2px 6px; }
+.dck-sec-title { font-size: 13px; font-weight: 800; color: var(--dck-muted); display: flex; align-items: baseline; gap: 8px; margin: 0 2px 6px; flex-wrap: wrap; }
 .dck-sec-sub { font-size: 11px; font-weight: 600; color: #64748b; }
+
+.dck-slots-sec { min-width: 0; }
+.dck-slots { display: flex; flex-direction: column; gap: 7px; }
+.dck-slots-empty { font-size: 12px; color: var(--dck-muted); border: 1px dashed var(--dck-border); border-radius: 14px; padding: 14px 12px; text-align: center; line-height: 1.55; }
+.dck-slots-empty b { color: #fde68a; }
+.dck-slot { display: flex; align-items: center; gap: 9px; padding: 8px 9px; border-radius: 14px; border: 1px solid var(--dck-border); background: linear-gradient(180deg, var(--dck-surface2), var(--dck-surface)); min-width: 0; }
+.dck-slot.is-confirm { border-color: rgba(248,113,113,.6); background: linear-gradient(180deg, rgba(60,20,28,.6), var(--dck-surface)); }
+.dck-slot-lead { position: relative; flex: 0 0 auto; width: 54px; height: 54px; padding: 0; border-radius: 11px; border: 1.5px solid rgba(251,191,36,.45); background: rgba(11,16,32,.6); overflow: hidden; cursor: pointer; display: block; }
+.dck-slot-lead:active { transform: scale(.95); }
+.dck-slot-art { display: block; width: 100%; height: 100%; }
+.dck-slot-art svg, .dck-slot-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dck-slot-art .dck-art-fb { display: grid; place-items: center; width: 100%; height: 100%; }
+.dck-slot-no { position: absolute; top: 2px; left: 2px; font-size: 9px; font-weight: 900; padding: 1px 4px; border-radius: 5px; background: rgba(11,16,32,.84); color: #fde68a; line-height: 1.3; }
+.dck-slot-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.dck-slot-name { font-size: 13.5px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dck-slot-meta { font-size: 10.5px; font-weight: 700; color: var(--dck-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dck-slot-acts { display: flex; gap: 5px; flex-wrap: wrap; }
+.dck-slot-btn { min-height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--dck-border); background: rgba(15,23,42,.82); color: #cbd5e1; font-family: 'Pretendard',sans-serif; font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.dck-slot-btn:active { transform: scale(.95); }
+.dck-slot-btn--load { border: none; background: linear-gradient(135deg, #fde68a, #fbbf24 50%, #f59e0b); color: #1a1306; }
+.dck-slot-btn--danger-ghost { color: #fca5a5; border-color: rgba(248,113,113,.34); }
+.dck-slot-btn--danger { border: none; background: linear-gradient(135deg, #f87171, #dc2626); color: #fff; }
+.dck-slot-btn--ok { border: none; background: linear-gradient(135deg, #4ade80, #22c55e); color: #052e16; }
+.dck-slot-rename { display: flex; gap: 5px; align-items: center; }
+.dck-slot-input { flex: 1; min-width: 0; height: 36px; border-radius: 9px; border: 1.5px solid var(--dck-gold); background: #0f172a; color: #f8fafc; font-family: 'Pretendard',sans-serif; font-size: 13px; font-weight: 800; padding: 0 9px; }
+.dck-slot-input:focus { outline: none; box-shadow: 0 0 0 2px rgba(251,191,36,.35); }
 .dck-strip { display: flex; gap: 7px; overflow-x: auto; padding: 2px 2px 6px; min-width: 0; width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .dck-strip::-webkit-scrollbar { display: none; }
 .dck-empty-strip { font-size: 12.5px; color: var(--dck-muted); border: 1px dashed var(--dck-border); border-radius: 14px; padding: 16px 12px; text-align: center; line-height: 1.5; width: 100%; }
@@ -1088,12 +1659,15 @@
     if (!container) return;
     injectStyle();
     D.container = container;
+    D.renamingSlot = null; D.renameDraft = null; D.confirmDeleteSlot = null;
     loadFromState();
     try { container.innerHTML = ''; } catch (e) {}
     var root = document.createElement('div');
     root.className = 'dck-root';
     try { root.addEventListener('click', onRootClick); } catch (e) {}
     try { root.addEventListener('keydown', onRootKeyDown); } catch (e) {}
+    try { root.addEventListener('change', onRootChange); } catch (e) {}
+    try { root.addEventListener('input', onRootInput); } catch (e) {}
     container.appendChild(root);
     D.root = root;
     paint();
@@ -1103,6 +1677,9 @@
 
   window.EPDeckDebug = {
     state: function () { return D; },
-    validate: function () { return validate(D.deckIds); }
+    validate: function () { return validate(D.deckIds); },
+    autoBuild: function (scope) { return buildAutoDeck(scope || 'all'); },
+    autoSummary: function (scope, res) { return autoSummaryText(scope, res); },
+    slots: function () { return slotListForDisplay(); }
   };
 })();

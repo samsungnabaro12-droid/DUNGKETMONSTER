@@ -43,7 +43,7 @@
 
   var ELEMENT_NAME = {
     fire: '불', water: '물', grass: '풀', lightning: '번개',
-    dark: '어둠', psychic: '초능력', fight: '격투', metal: '강철',
+    dark: '어둠', psychic: '초능력', fighting: '격투', fight: '격투', metal: '강철',
     dragon: '드래곤', fairy: '페어리', colorless: '무색',
     item: '아이템', supporter: '서포터', trainer: '트레이너'
   };
@@ -369,10 +369,133 @@
     return '<div class="dks-thumb" style="display:flex;align-items:center;justify-content:center;font-size:10px;color:#94a3b8;">' + esc(c.rarity || 'CARD') + '</div>';
   }
 
+  /* ── v1.7 #5: 통합 검색 (이름·ID·번호·속성·진화단계·EX·등급·v1.7 태그) ── */
+  function normSearch(v) {
+    return String(v == null ? '' : v).toLowerCase().replace(/\s+/g, '');
+  }
+  var SEARCH_ELEMENT_ALIAS = {
+    fire: ['불', 'fire'],
+    water: ['물', 'water'],
+    grass: ['풀', 'grass'],
+    lightning: ['번개', 'lightning', 'electric'],
+    dark: ['어둠', 'dark'],
+    psychic: ['초능력', 'psychic'],
+    fighting: ['격투', 'fighting', 'fight'],
+    metal: ['강철', 'metal', 'steel'],
+    dragon: ['드래곤', 'dragon'],
+    fairy: ['페어리', 'fairy'],
+    colorless: ['무색', 'colorless']
+  };
+  // 이름·설명 부분일치로는 너무 흔한 토큰 — 카드 태그와 정확히 일치할 때만 매칭
+  var SEARCH_EXACT_ONLY = {
+    c: 1, r: 1, sr: 1, ur: 1, crown: 1, ex: 1,
+    '기본': 1, '1진': 1, '2진': 1, '진화': 1,
+    '신규': 1, '확장': 1, '확장팩': 1, 'v1.7': 1, '1.7': 1, 'v17': 1, new: 1
+  };
+  // 속성명은 카드 태그와 정확히 일치할 때만 매칭 (예: '물' → 물 속성 카드만)
+  (function () {
+    var keys = Object.keys(SEARCH_ELEMENT_ALIAS);
+    for (var k = 0; k < keys.length; k++) {
+      var list = SEARCH_ELEMENT_ALIAS[keys[k]];
+      for (var i = 0; i < list.length; i++) SEARCH_EXACT_ONLY[list[i]] = 1;
+    }
+  })();
+  function cardNumberOf(card) {
+    if (!card) return -1;
+    if (card.dexNo != null && card.dexNo !== '' && isFinite(Number(card.dexNo)) && Number(card.dexNo) > 0) return Number(card.dexNo);
+    var m = /^(\d+)/.exec(String(card.setNo || ''));
+    return m ? parseInt(m[1], 10) : -1;
+  }
+  function cardSearchTags(card) {
+    var tags = [];
+    if (!card) return tags;
+    var el = String(card.element || '').toLowerCase();
+    var alias = SEARCH_ELEMENT_ALIAS[el];
+    if (alias) { for (var a = 0; a < alias.length; a++) tags.push(alias[a]); }
+    else if (el) tags.push(el);
+    var kind = String(card.kind || 'monster').toLowerCase();
+    if (kind === 'supporter') { tags.push('서포터', 'supporter'); }
+    else if (kind === 'item') { tags.push('아이템', 'item'); }
+    else if (kind === 'trainer') { tags.push('트레이너', 'trainer'); }
+    else {
+      var st = String(card.stage || '').toLowerCase();
+      if (st === 'basic') { tags.push('기본', 'basic'); }
+      else if (st === 'stage1') { tags.push('1진', '1진화', 'stage1', '진화'); }
+      else if (st === 'stage2') { tags.push('2진', '2진화', 'stage2', '진화'); }
+      else if (card.evolvesFrom) { tags.push('진화'); }
+    }
+    var rar = String(card.rarity || 'C').toUpperCase();
+    tags.push(rar.toLowerCase());
+    if (rar === 'C') tags.push('일반');
+    else if (rar === 'R') tags.push('레어');
+    else if (rar === 'SR') tags.push('홀로');
+    else if (rar === 'CROWN') tags.push('크라운');
+    if (rar === 'UR' || card.isEx || /\bEX\b/i.test(String(card.name || ''))) tags.push('ex');
+    var id = String(card.id || '');
+    if (id.indexOf('v17_') === 0 || cardNumberOf(card) >= 325) {
+      tags.push('v1.7', '1.7', 'v17', '신규', '확장', '확장팩', 'new');
+    }
+    return tags;
+  }
+  var shopSearchTokensCache = { raw: null, tokens: [] };
+  function shopSearchTokens() {
+    var raw = ui.query;
+    if (shopSearchTokensCache.raw === raw) return shopSearchTokensCache.tokens;
+    shopSearchTokensCache.raw = raw;
+    var s = String(raw == null ? '' : raw).toLowerCase().replace(/(\d)\s*\/\s*(\d)/g, '$1/$2').replace(/^\s+|\s+$/g, '');
+    var out = [];
+    if (s) {
+      var parts = s.split(/\s+/);
+      for (var i = 0; i < parts.length; i++) {
+        var tk = parts[i];
+        if (!tk || !/[0-9a-z\uac00-\ud7a3]/.test(tk)) continue;
+        if (out.indexOf(tk) === -1) out.push(tk);
+      }
+    }
+    shopSearchTokensCache.tokens = out;
+    return out;
+  }
+  function parseNumberToken(token) {
+    var m = /^(?:no\.?|#|제)?(\d{1,3})(?:번)?(?:\/\d{1,3})?$/.exec(token);
+    return m ? parseInt(m[1], 10) : -1;
+  }
+  function cardMatchesShopQuery(card) {
+    var tokens = shopSearchTokens();
+    if (!tokens.length) return true;
+    if (!card) return false;
+    var tags = null;
+    var hay = null;
+    for (var i = 0; i < tokens.length; i++) {
+      var tk = tokens[i];
+      if (SEARCH_EXACT_ONLY[tk]) {
+        if (!tags) tags = cardSearchTags(card);
+        if (tags.indexOf(tk) === -1) return false;
+        continue;
+      }
+      var num = parseNumberToken(tk);
+      if (num >= 0) {
+        if (cardNumberOf(card) !== num) return false;
+        continue;
+      }
+      if (!tags) tags = cardSearchTags(card);
+      if (tags.indexOf(tk) !== -1) continue;
+      if (hay === null) {
+        hay = normSearch([card.name, card.id, card.desc, card.effectText, card.setNo].join(' '));
+        var atks = Array.isArray(card.attacks) ? card.attacks : [];
+        for (var k = 0; k < atks.length; k++) {
+          var a = atks[k] || {};
+          hay += ' ' + normSearch(String(a.name || '') + ' ' + String(a.effect || ''));
+        }
+      }
+      if (hay.indexOf(tk) !== -1) continue;
+      return false;
+    }
+    return true;
+  }
+
   /* ── 상점 목록 ── */
   function filteredCards() {
     var all = getCards();
-    var q = ui.query.trim().toLowerCase();
     var out = [];
     for (var i = 0; i < all.length; i++) {
       var c = all[i];
@@ -380,10 +503,7 @@
       if (ui.rarity !== 'ALL' && c.rarity !== ui.rarity) continue;
       var cnt = getCount(c.id);
       if (ui.onlyMissing && cnt > 0) continue;
-      if (q) {
-        var hay = (String(c.name || '') + ' ' + String(c.id || '') + ' ' + String(c.dexNo || '') + ' ' + String(ELEMENT_NAME[c.element] || '')).toLowerCase();
-        if (hay.indexOf(q) === -1) continue;
-      }
+      if (!cardMatchesShopQuery(c)) continue;
       out.push(c);
     }
     var sortMode = ui.sort || 'rarity';
@@ -722,6 +842,83 @@
     renderHistory();
   }
 
+  /* ── v1.7 #13: UR·EX·CROWN 카드 3D 홀로그램 틸트 ── */
+  function isHoloCard(card) {
+    if (!card) return false;
+    var rar = String(card.rarity || '').toUpperCase();
+    if (rar === 'UR' || rar === 'CROWN') return true;
+    return !!(card.isEx || /\bEX\b/i.test(String(card.name || '')));
+  }
+  // prefers-reduced-motion 또는 경량 모드(dk_perf_lite_v1 === '1' / html.dk-lite)에서는 자동 비활성화
+  function tiltDisabled() {
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+      if (window.localStorage && window.localStorage.getItem('dk_perf_lite_v1') === '1') return true;
+      var de = document.documentElement;
+      if (de && de.classList && de.classList.contains('dk-lite')) return true;
+    } catch (e) {}
+    return false;
+  }
+  function resetHoloTilt(scene) {
+    if (!scene) return;
+    scene.classList.remove('is-tilting');
+    var card = scene.querySelector ? scene.querySelector('.dk-holo-card') : null;
+    if (card && card.style) {
+      card.style.setProperty('--dk-rx', '0deg');
+      card.style.setProperty('--dk-ry', '0deg');
+      card.style.setProperty('--dk-mx', '50%');
+      card.style.setProperty('--dk-my', '50%');
+      card.style.setProperty('--dk-ha', '120deg');
+    }
+  }
+  function resetPreviewHolo(prev) {
+    if (!prev || !prev.querySelector) return;
+    var sc = prev.querySelector('.dk-holo-scene');
+    if (sc) resetHoloTilt(sc);
+  }
+  function bindHoloTilt(scene, maxTilt) {
+    if (!scene || scene.__dkHoloBound) return;
+    var card = scene.querySelector ? scene.querySelector('.dk-holo-card') : null;
+    if (!card) return;
+    scene.__dkHoloBound = true;
+    var limit = Number(maxTilt) > 0 ? Number(maxTilt) : 15;
+    function onMove(e) {
+      if (tiltDisabled()) { if (scene.classList.contains('is-tilting')) resetHoloTilt(scene); return; }
+      var rect = card.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      var cx = e.clientX, cy = e.clientY;
+      if (cx == null || cy == null) return;
+      var pad = 26;
+      if (cx < rect.left - pad || cx > rect.right + pad || cy < rect.top - pad || cy > rect.bottom + pad) {
+        if (scene.classList.contains('is-tilting')) resetHoloTilt(scene);
+        return;
+      }
+      var nx = Math.max(-1, Math.min(1, ((cx - rect.left) / rect.width) * 2 - 1));
+      var ny = Math.max(-1, Math.min(1, ((cy - rect.top) / rect.height) * 2 - 1));
+      card.style.setProperty('--dk-rx', (-ny * limit).toFixed(2) + 'deg');
+      card.style.setProperty('--dk-ry', (nx * limit).toFixed(2) + 'deg');
+      card.style.setProperty('--dk-mx', ((nx + 1) * 50).toFixed(1) + '%');
+      card.style.setProperty('--dk-my', ((ny + 1) * 50).toFixed(1) + '%');
+      card.style.setProperty('--dk-ha', (120 + nx * 70).toFixed(0) + 'deg');
+      scene.classList.add('is-tilting');
+    }
+    function onEnd() { resetHoloTilt(scene); }
+    scene.addEventListener('pointermove', onMove, { passive: true });
+    scene.addEventListener('pointerdown', onMove, { passive: true });
+    scene.addEventListener('pointerleave', onEnd, { passive: true });
+    scene.addEventListener('pointercancel', onEnd, { passive: true });
+    scene.addEventListener('pointerup', function (e) {
+      if (!e.pointerType || e.pointerType !== 'mouse') onEnd();
+    }, { passive: true });
+    scene.addEventListener('touchmove', function (e) {
+      var t = e.touches && e.touches[0];
+      if (!t) return;
+      onMove({ clientX: t.clientX, clientY: t.clientY });
+    }, { passive: true });
+    scene.addEventListener('touchend', onEnd, { passive: true });
+    scene.addEventListener('touchcancel', onEnd, { passive: true });
+  }
+
   /* ── CROWN 크게 보기 / 뽐내기 미리보기 ── */
   function openPreview(cardId) {
     var st = window.GameState;
@@ -738,6 +935,7 @@
       prev.innerHTML = '<div class="dks-prev-panel" role="dialog" aria-modal="true" aria-label="카드 크게 보기"></div>';
       prev.addEventListener('click', function (ev) {
         if (ev.target === prev || (ev.target && ev.target.closest && ev.target.closest('[data-dks-prev-close]'))) {
+          resetPreviewHolo(prev);
           prev.hidden = true;
         }
       });
@@ -759,10 +957,14 @@
       else artHtml = thumbHTML(card);
     }
     var elTxt = ELEMENT_NAME[card.element] || card.element || '';
+    var holo = isHoloCard(card);
+    var artBlock = '<div class="dks-prev-art' + (holo ? ' dk-holo-card' : '') + '">' + artHtml + (holo ? '<div class="dk-holo-sheen" aria-hidden="true"></div>' : '') + '</div>';
+    var stageBlock = holo ? ('<div class="dks-prev-stage dk-holo-scene' + (isCrown ? ' is-holo-crown' : '') + '">' + artBlock + '</div>') : artBlock;
     var panel = prev.querySelector('.dks-prev-panel');
     panel.innerHTML =
       '<button type="button" class="dks-prev-close" data-dks-prev-close aria-label="크게 보기 닫기">✕</button>' +
-      '<div class="dks-prev-art">' + artHtml + '</div>' +
+      stageBlock +
+      (holo ? '<div class="dks-prev-tilt-hint">카드를 움직여 홀로그램을 비춰 보세요 ✨</div>' : '') +
       '<div class="dks-prev-name">' + esc(card.name || '') + '</div>' +
       '<div class="dks-prev-meta">' + esc(rar) + (elTxt ? ' · ' + esc(elTxt) : '') + (card.hp ? ' · HP ' + card.hp : '') + ' · 보유 ' + cnt + '장</div>' +
       (card.desc ? '<div class="dks-prev-desc">' + esc(card.desc) + '</div>' : '') +
@@ -770,6 +972,10 @@
         ? '<div class="dks-prev-brag">👑 전 ' + (Array.isArray(window.CARDS) ? window.CARDS.length : 544) + '종 중 단 5장! 황금 크라운 자랑하기</div>'
         : '<div class="dks-prev-brag" style="background:linear-gradient(90deg,#38bdf8,#fbbf24)">✨ ' + esc(card.name || '카드') + ' 크게 보기</div>');
     prev.hidden = false;
+    if (holo) {
+      var stage = prev.querySelector('.dks-prev-stage');
+      if (stage) bindHoloTilt(stage, rar === 'CROWN' ? 17 : 15);
+    }
     safePlay('tap');
   }
 
@@ -836,7 +1042,7 @@
       '    </div>',
       '    <div class="dks-controls">',
       '      <div class="dks-search-row">',
-      '        <input type="search" class="dks-search" id="dks-shop-search" placeholder="카드 이름 또는 번호 검색...">',
+      '        <input type="search" class="dks-search" id="dks-shop-search" placeholder="이름·속성·EX·v1.7·번호 검색..." aria-label="카드 이름·속성·EX·v1.7·번호 검색" title="이름·번호(예: 325, 325/544) · 속성(불/물/풀/fire…) · 진화단계(기본/1진/2진/진화) · EX/CROWN/C/R/SR/UR · v1.7/신규/확장">',
       '        <button type="button" class="dks-miss-btn" id="dks-shop-miss">미보유만</button>',
       '      </div>',
       '      <div class="dks-search-row">',
@@ -984,7 +1190,10 @@
     var modal = document.getElementById(MODAL_ID);
     if (modal) modal.hidden = true;
     var prev = modal && modal.querySelector('#dks-preview');
-    if (prev) prev.hidden = true;
+    if (prev) {
+      resetPreviewHolo(prev);
+      prev.hidden = true;
+    }
   }
 
   function bindEvents() {
@@ -1000,7 +1209,10 @@
         var modal = document.getElementById(MODAL_ID);
         if (modal && !modal.hidden) {
           var prev = modal.querySelector('#dks-preview');
-          if (prev && !prev.hidden) prev.hidden = true;
+          if (prev && !prev.hidden) {
+            resetPreviewHolo(prev);
+            prev.hidden = true;
+          }
           else close();
         }
       }

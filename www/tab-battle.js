@@ -282,7 +282,10 @@
     fx: null,                 // { lunge, shake, ko, popups:[{uid,text,kind}] }
     suppressClick: 0,
     drag: null,
-    trashSide: null           // 'player' | 'ai' | null — open trash(discard) viewer
+    trashSide: null,          // 'player' | 'ai' | null — open trash(discard) viewer
+    slotRenameSlot: null,     // v1.7: deck slot number being renamed inline in the deck-pick modal
+    slotDelSlot: null,        // v1.7: deck slot number awaiting delete confirmation
+    lastDeckIds: null         // v1.7: player deck IDs snapshot for 'same deck rematch'
   };
   var uidCounter = 1;
 
@@ -379,6 +382,116 @@
       if (!copy.emoji) copy.emoji = '';
       return copy;
     });
+  }
+
+  /* ── v1.7: per-AI win/loss records (dk_btl_ai_records_v1) ───────────── */
+  var AI_REC_KEY = 'dk_btl_ai_records_v1';
+  var DECK_SLOTS_KEY = 'ep_local_deck_slots_v1';
+
+  function readAIRecords() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(AI_REC_KEY) || '{}');
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+      return raw;
+    } catch (e) { return {}; }
+  }
+  function aiRecordFor(aiId) {
+    var all = readAIRecords();
+    var r = aiId != null ? all[aiId] : null;
+    var w = Math.max(0, Math.floor(num(r && r.wins, 0)));
+    var l = Math.max(0, Math.floor(num(r && r.losses, 0)));
+    return { wins: w, losses: l };
+  }
+  function bumpAIRecord(aiId, won) {
+    if (aiId == null) return;
+    try {
+      var all = readAIRecords();
+      var cur = all[aiId] && typeof all[aiId] === 'object' ? all[aiId] : {};
+      var w = Math.max(0, Math.floor(num(cur.wins, 0)));
+      var l = Math.max(0, Math.floor(num(cur.losses, 0)));
+      if (won) w++; else l++;
+      all[aiId] = { wins: w, losses: l, updatedAt: Date.now() };
+      localStorage.setItem(AI_REC_KEY, JSON.stringify(all));
+    } catch (e) {}
+  }
+
+  /* ── v1.7: saved deck slots (ep_local_deck_slots_v1) helpers ────────── */
+  function readRawDeckSlots() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(DECK_SLOTS_KEY) || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch (e) { return []; }
+  }
+  function writeRawDeckSlots(list) {
+    try {
+      localStorage.setItem(DECK_SLOTS_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+      return true;
+    } catch (e) { return false; }
+  }
+  function readDeckSlots() {
+    var raw = readRawDeckSlots();
+    var out = [];
+    for (var i = 0; i < raw.length; i++) {
+      var it = raw[i];
+      if (!it || typeof it !== 'object') continue;
+      var arr = Array.isArray(it.deck) ? it.deck : (Array.isArray(it.cards) ? it.cards : null);
+      if (!arr || !arr.length) continue;
+      var slotNo = Number(it.slot) || (i + 1);
+      out.push({
+        slot: slotNo,
+        name: String(it.name || (slotNo + '번 덱')),
+        deck: arr,
+        updatedAt: it.updatedAt || 0
+      });
+    }
+    out.sort(function (a, b) { return a.slot - b.slot; });
+    return out;
+  }
+  function slotLeadCard(deckIds) {
+    var list = Array.isArray(deckIds) ? deckIds : [];
+    var firstAny = null;
+    for (var i = 0; i < list.length; i++) {
+      var c = cardById(list[i]);
+      if (!c) continue;
+      if (!firstAny) firstAny = c;
+      if (isMonsterCard(c)) return c;
+    }
+    return firstAny;
+  }
+  function renameDeckSlot(slotNo, newName) {
+    var slots = readDeckSlots();
+    var target = null;
+    for (var i = 0; i < slots.length; i++) if (Number(slots[i].slot) === Number(slotNo)) target = slots[i];
+    if (!target) return null;
+    var clean = String(newName == null ? '' : newName).replace(/\s+/g, ' ').trim().slice(0, 20);
+    if (!clean) clean = Number(slotNo) + '번 덱';
+    var raw = readRawDeckSlots();
+    var changed = false;
+    for (var j = 0; j < raw.length; j++) {
+      if (raw[j] && Number(raw[j].slot || (j + 1)) === Number(slotNo)) {
+        raw[j].name = clean;
+        raw[j].updatedAt = Math.floor(Date.now() / 1000);
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return null;
+    if (!writeRawDeckSlots(raw)) return null;
+    return clean;
+  }
+  function deleteDeckSlot(slotNo) {
+    var raw = readRawDeckSlots();
+    var next = [];
+    var removed = false;
+    for (var i = 0; i < raw.length; i++) {
+      var it = raw[i];
+      if (!it || typeof it !== 'object') continue;
+      var no = Number(it.slot) || (i + 1);
+      if (no === Number(slotNo)) { removed = true; continue; }
+      next.push(it);
+    }
+    if (!removed) return false;
+    return writeRawDeckSlots(next);
   }
 
   function difficultyStars(d) {
@@ -554,7 +667,16 @@
     return out;
   }
 
-  function buildPlayerDeck() {
+  function buildPlayerDeck(forcedIds) {
+    // v1.7: '같은 덱으로 재도전' — 직전 배틀에 쓴 덱 스냅샷이 있으면 그대로 다시 쓴다.
+    if (Array.isArray(forcedIds) && forcedIds.length) {
+      var forcedCards = [];
+      for (var fi = 0; fi < forcedIds.length; fi++) {
+        var fc = cardById(forcedIds[fi]);
+        if (fc) forcedCards.push(fc);
+      }
+      if (forcedCards.length === deckSize() && forcedCards.some(isBasicCard)) return forcedCards;
+    }
     var info = readDeckInfo();
     var el = info.energy || 'fire';
     if (info.ok) return ensureFaceMonsters(info.cards, el);
@@ -584,35 +706,166 @@
     return img.indexOf('custom/') >= 0 || img.indexOf('doong_flex') >= 0 || img.indexOf('dark_06') >= 0;
   }
 
+  /* ── v1.7: AI 상대 덱 리뉴얼 — 상대 속성·난이도에 맞춰 신규 v17 카드들을 진화 체인째 섞는다 ── */
+  function rarityRankOf(card) {
+    var r = String(card && card.rarity || 'C').toUpperCase();
+    if (r === 'CROWN') return 5;
+    if (r === 'UR') return 4;
+    if (r === 'SR') return 3;
+    if (r === 'R') return 2;
+    return 1;
+  }
+  function aiTierLimits(ai) {
+    var d = num(ai && ai.difficulty, 3);
+    if (d <= 2) return { maxRarity: 2, exBudget: 0 };   // 입문·초급: C·R 위주
+    if (d <= 3) return { maxRarity: 3, exBudget: 0 };   // 중급: SR 쇼케이스
+    if (d === 4) return { maxRarity: 4, exBudget: 1 };  // 고급: SR + EX 1장
+    return { maxRarity: 4, exBudget: 2 };               // 챔피언급: EX 2장(EX는 1장씩만)
+  }
+  var AI_TRAINER_ORDER = [
+    'trainer_monsterball', 'trainer_potion', 'trainer_super_potion', 'trainer_researcher_note',
+    'trainer_switch', 'trainer_energy_booster', 'trainer_lucky_charm', 'trainer_tactical_order',
+    'trainer_evolution_incense', 'trainer_sage_scroll', 'trainer_energy_recycle'
+  ];
+
   function buildAIDeck(ai) {
     var el = isEnergyElement(ai.element) ? ai.element : 'fire';
     var size = deckSize();
     var list = allCards();
-    // 상대 덱 몬스터는 전부 얼굴 합성 일러스트(v1.2/v1.4 atlas 시트) 카드만 사용해 상대 필드에도 100% 얼굴이 나오게 한다.
-    var faceMons = list.filter(function (c) { return isMonsterCard(c) && hasFaceArt(c); });
-    var trainers = list.filter(function (c) { return !isMonsterCard(c); });
-    var pool = [];
-    for (var i = 0; i < faceMons.length; i++) {
-      pool.push({ card: faceMons[i], limit: maxCopies() });
-    }
-    for (var j = 0; j < trainers.length; j++) {
-      pool.push({ card: trainers[j], limit: maxCopies() });
-    }
-    if (pool.length) {
-      var built = chooseDeckCards(pool, el, size);
-      var hasBasic = false;
-      for (var q = 0; q < built.length; q++) if (isBasicCard(built[q])) { hasBasic = true; break; }
-      if (!hasBasic && faceMons.length) {
-        var basicFace = faceMons.filter(function (c) { return isBasicCard(c); });
-        if (basicFace.length) {
-          if (built.length) built[built.length - 1] = basicFace[0];
-          else built.push(basicFace[0]);
-        }
+    var lim = aiTierLimits(ai);
+    var MONSTER_CAP = Math.max(10, size - 6);   // 20장 중 트레이너 6장, 몬스터 14장
+    var v17El = [], legacyEl = [], trainers = [];
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (!c) continue;
+      if (!isMonsterCard(c)) { trainers.push(c); continue; }
+      if (!hasFaceArt(c)) continue;
+      if (String(c.id || '').indexOf('v17_') === 0) {
+        if (c.element === el) v17El.push(c);
+      } else if (c.element === el) {
+        legacyEl.push(c);
       }
-      if (built.length >= size) return built.slice(0, size);
     }
-    var fallbackPool = list.map(function (c) { return { card: c, limit: maxCopies() }; });
-    return chooseDeckCards(fallbackPool, el, size).slice(0, size);
+
+    var picked = [], count = {}, exUsed = 0;
+    function canPut(card, n) {
+      if (!card) return 0;
+      var room = maxCopies() - (count[card.id] || 0);
+      var want = Math.min(n, room, size - picked.length);
+      if (card.isEx) want = Math.min(want, 1, lim.exBudget - exUsed);
+      return Math.max(0, want);
+    }
+    function put(card, n) {
+      var k = canPut(card, n);
+      for (var j = 0; j < k; j++) {
+        if (picked.length >= size) break;
+        count[card.id] = (count[card.id] || 0) + 1;
+        if (card.isEx) exUsed++;
+        picked.push(card);
+      }
+      return k;
+    }
+    function monsterCount() {
+      var n = 0;
+      for (var m = 0; m < picked.length; m++) if (isMonsterCard(picked[m])) n++;
+      return n;
+    }
+
+    /* v17 카드로 진화 라인 구성: [기본] / [기본,1진화] / [기본,1진화,2진화] */
+    var lines = [], inLine = {};
+    for (var b = 0; b < v17El.length; b++) {
+      var basic = v17El[b];
+      if (!isBasicCard(basic)) continue;
+      var line = [basic];
+      inLine[basic.id] = true;
+      var s1 = null, s2 = null;
+      for (var j = 0; j < v17El.length; j++) {
+        if (v17El[j].evolvesFrom === basic.id) { s1 = v17El[j]; break; }
+      }
+      if (s1) {
+        line.push(s1);
+        inLine[s1.id] = true;
+        for (var j2 = 0; j2 < v17El.length; j2++) {
+          if (v17El[j2].evolvesFrom === s1.id) { s2 = v17El[j2]; break; }
+        }
+        if (s2) { line.push(s2); inLine[s2.id] = true; }
+      }
+      var maxR = 0;
+      for (var k = 0; k < line.length; k++) maxR = Math.max(maxR, rarityRankOf(line[k]));
+      if (maxR > lim.maxRarity) continue;
+      lines.push({ cards: line, maxR: maxR, rnd: Math.random() });
+    }
+    /* 등급 취향: 저난도는 C·R 위주, 중난도는 SR·EX 1장, 고난도는 EX·SR 쇼케이스 */
+    var targetR = lim.maxRarity;
+    lines.sort(function (a, b) {
+      var da = Math.abs(a.maxR - targetR), db = Math.abs(b.maxR - targetR);
+      if (da !== db) return da - db;
+      return a.rnd - b.rnd;
+    });
+    function lineCopies(line) {
+      var out = [];
+      for (var ix = 0; ix < line.length; ix++) {
+        var cc = line[ix];
+        var want = ix === 0 ? 2 : (ix === 1 ? 2 : 1);
+        if (cc.isEx) want = 1;
+        out.push({ card: cc, n: want });
+      }
+      return out;
+    }
+    function lineFits(has) {
+      if (!has) return false;
+      var room = size - picked.length;
+      var need = 0, exNeed = 0;
+      for (var q = 0; q < has.length; q++) {
+        var h = has[q];
+        var canAdd = Math.min(h.n, maxCopies() - (count[h.card.id] || 0));
+        need += canAdd;
+        if (h.card.isEx) exNeed += canAdd;
+      }
+      return need > 0 && need <= room && exUsed + exNeed <= lim.exBudget;
+    }
+    for (var li = 0; li < lines.length && monsterCount() < MONSTER_CAP; li++) {
+      var copies = lineCopies(lines[li].cards);
+      var total = 0;
+      for (var ci = 0; ci < copies.length; ci++) total += copies[ci].n;
+      if (monsterCount() + total > MONSTER_CAP) continue;
+      if (!lineFits(copies)) continue;
+      for (var cj = 0; cj < copies.length; cj++) put(copies[cj].card, copies[cj].n);
+    }
+    /* 단독 기본 몬스터(진화 없는 v17)로 채우기 */
+    var solos = v17El.filter(function (cc) { return isBasicCard(cc) && !inLine[cc.id] && rarityRankOf(cc) <= lim.maxRarity; });
+    for (var si = 0; si < solos.length && monsterCount() < MONSTER_CAP; si++) {
+      if (picked.length >= size) break;
+      put(solos[si], 2);
+    }
+    /* 그래도 부족하면 기존 얼굴 몬스터로 보충 */
+    for (var le = 0; le < legacyEl.length && monsterCount() < MONSTER_CAP; le++) {
+      if (picked.length >= size) break;
+      put(legacyEl[le], 2);
+    }
+    /* 트레이너 6장: 익숙한 순서로 2장씩 채운다 */
+    var trainerById = {};
+    for (var ti = 0; ti < trainers.length; ti++) trainerById[trainers[ti].id] = trainers[ti];
+    for (var to = 0; to < AI_TRAINER_ORDER.length && picked.length < size; to++) {
+      var tr = trainerById[AI_TRAINER_ORDER[to]];
+      if (tr) put(tr, 2);
+    }
+    for (var tx = 0; tx < trainers.length && picked.length < size; tx++) put(trainers[tx], 2);
+
+    /* 최종 검증: 20장·기본 몬스터 1장 이상. 실패 시 기존 방식으로 폴백 */
+    var hasBasic = false;
+    for (var q2 = 0; q2 < picked.length; q2++) if (isBasicCard(picked[q2])) { hasBasic = true; break; }
+    if (picked.length >= size && hasBasic) return picked.slice(0, size);
+
+    var faceMons = list.filter(function (cc) { return isMonsterCard(cc) && hasFaceArt(cc); });
+    var pool = [];
+    for (var p1 = 0; p1 < faceMons.length; p1++) pool.push({ card: faceMons[p1], limit: maxCopies() });
+    for (var p2 = 0; p2 < trainers.length; p2++) pool.push({ card: trainers[p2], limit: maxCopies() });
+    var built = chooseDeckCards(pool, el, size);
+    if (built.length < size) {
+      built = chooseDeckCards(list.map(function (cc) { return { card: cc, limit: maxCopies() }; }), el, size);
+    }
+    return built.slice(0, size);
   }
 
   /* ======================================================================
@@ -819,9 +1072,10 @@
   /* ======================================================================
    *  Setup / turn flow
    * ====================================================================== */
-  function setupBattle(ai) {
-    var pCards = buildPlayerDeck();
+  function setupBattle(ai, forcedPlayerIds) {
+    var pCards = buildPlayerDeck(forcedPlayerIds);
     var aCards = buildAIDeck(ai);
+    S.lastDeckIds = pCards.map(function (c) { return c.id; });
 
     var pStored = readStoredEnergyType();
     var pEnergy = pStored || dominantEnergy(pCards) || 'fire';
@@ -1898,6 +2152,8 @@
         recorded = true;
       }
     } catch (e) {}
+    // v1.7: AI 상대별 승/패 전적 (로비 상대 카드에 W승 L패 배지로 표시)
+    bumpAIRecord(ai.id, !!won);
     // Safety: if recordBattle did not apply currency itself, apply it here (never double-grant).
     if (won && recorded) {
       var after = currencySnap();
@@ -1970,6 +2226,24 @@
     startBattleFlow();
   }
 
+  /* v1.7: 같은 덱으로 재도전 — 직전 상대·직전 덱 스냅샷으로 즉시 재시작 */
+  function rematchSameDeck() {
+    var prev = S.result && S.result.ai;
+    var aiId = (prev && prev.id) || S.selectedAI;
+    var opps = getOpponents();
+    var ai = null;
+    for (var i = 0; i < opps.length; i++) if (opps[i].id === aiId) ai = opps[i];
+    if (!ai) { restartBattle(); return; }
+    S.selectedAI = ai.id;
+    S.deckPickOpen = false;
+    S.result = null;
+    S.slotRenameSlot = null;
+    S.slotDelSlot = null;
+    audio('tap');
+    setupBattle(ai, S.lastDeckIds);
+    paint();
+  }
+
   /* ======================================================================
    *  Rendering — lobby
    * ====================================================================== */
@@ -1988,6 +2262,8 @@
     for (var k = 0; k < opps.length; k++) {
       var o = opps[k];
       var rec = opponentRecord(o.id);
+      var wl = aiRecordFor(o.id);
+      var cleared = rec.cleared || wl.wins > 0;
       var rw = normalizeRewards(o.rewards);
       var selected = o.id === S.selectedAI;
       var oel = elInfo(o.element);
@@ -1999,7 +2275,8 @@
         '<span class="btl-opp-main">' +
           '<span class="btl-opp-name">' + esc(o.name) +
             (o.title ? '<span class="btl-opp-title">' + esc(o.title) + '</span>' : '') +
-            (rec.cleared ? '<span class="btl-opp-clear">격파</span>' : '') +
+            (cleared ? '<span class="btl-opp-clear">격파</span>' : '') +
+            '<span class="btl-opp-wl' + (wl.wins > 0 ? ' is-win' : '') + '">' + wl.wins + '승 ' + wl.losses + '패</span>' +
           '</span>' +
           '<span class="btl-opp-sub">' + esc(oel.name) + ' 덱 <span class="btl-opp-stars">' + difficultyStars(o.difficulty) + '</span></span>' +
           '<span class="btl-opp-rewards">' +
@@ -2042,27 +2319,55 @@
       var selIcon = (window.CardArt && typeof window.CardArt.elementIcon === 'function')
         ? window.CardArt.elementIcon(selectedOpp.element, 24)
         : esc(selEl.name);
-      var savedSlots = [];
-      try {
-        var rawSlots = JSON.parse(localStorage.getItem('ep_local_deck_slots_v1') || '[]');
-        if (Array.isArray(rawSlots)) {
-          for (var rs = 0; rs < rawSlots.length; rs++) {
-            var it = rawSlots[rs];
-            var arr = it && (Array.isArray(it.deck) ? it.deck : (Array.isArray(it.cards) ? it.cards : null));
-            if (it && arr && arr.length > 0) savedSlots.push({ slot: it.slot || (rs + 1), name: it.name || ((it.slot || (rs + 1)) + '번 덱'), deck: arr });
-          }
-        }
-      } catch (e) {}
+      var savedSlots = readDeckSlots();
       var slotsHTML = '';
       if (savedSlots.length) {
         slotsHTML = '<div class="btl-dp-slots-title">저장된 덱 슬롯 선택</div><div class="btl-dp-slots">';
         for (var slIdx = 0; slIdx < savedSlots.length; slIdx++) {
           var sl = savedSlots[slIdx];
-          slotsHTML += '<button type="button" class="btl-dp-slot" data-act="apply-deck-slot" data-slot="' + esc(sl.slot) + '">' +
-            '<span class="btl-dp-slot-no">' + (Number(sl.slot) < 10 ? '0' + sl.slot : sl.slot) + '</span>' +
-            '<span class="btl-dp-slot-name">' + esc(sl.name) + '</span>' +
-            '<span class="btl-dp-slot-cnt">' + sl.deck.length + '장</span>' +
-          '</button>';
+          var slNoTxt = Number(sl.slot) < 10 ? '0' + sl.slot : String(sl.slot);
+          var lead = slotLeadCard(sl.deck);
+          var leadArt = lead ? artHTML(lead) : elIconSvg((lead && lead.element) || selectedOpp.element, 20);
+          var leadName = lead ? String(lead.name || '') : '';
+          if (Number(S.slotDelSlot) === Number(sl.slot)) {
+            slotsHTML += '<div class="btl-dp-slot is-confirm" data-slot="' + esc(sl.slot) + '">' +
+              '<span class="btl-dp-slot-art">' + leadArt + '</span>' +
+              '<span class="btl-dp-slot-body">' +
+                '<span class="btl-dp-slot-name">' + esc(sl.name) + '</span>' +
+                '<span class="btl-dp-slot-sub">' + slNoTxt + '번 슬롯 · ' + sl.deck.length + '장 · 정말 삭제할까요?</span>' +
+              '</span>' +
+              '<span class="btl-dp-slot-acts">' +
+                '<button type="button" class="btl-dp-mini is-danger" data-act="confirm-delete-deck-slot" data-slot="' + esc(sl.slot) + '">확인</button>' +
+                '<button type="button" class="btl-dp-mini" data-act="cancel-delete-deck-slot" data-slot="' + esc(sl.slot) + '">취소</button>' +
+              '</span>' +
+            '</div>';
+          } else if (Number(S.slotRenameSlot) === Number(sl.slot)) {
+            slotsHTML += '<div class="btl-dp-slot is-editing" data-slot="' + esc(sl.slot) + '">' +
+              '<span class="btl-dp-slot-art">' + leadArt + '</span>' +
+              '<span class="btl-dp-slot-body">' +
+                '<input type="text" class="btl-dp-rename-input" data-slot-rename-input="' + esc(sl.slot) + '" value="' + esc(sl.name) + '" maxlength="20" placeholder="새 덱 이름 (최대 20자)" aria-label="덱 이름 변경" autocomplete="off">' +
+                '<span class="btl-dp-slot-sub">' + slNoTxt + '번 슬롯 · ' + sl.deck.length + '장' + (leadName ? ' · 대표 ' + esc(leadName) : '') + '</span>' +
+              '</span>' +
+              '<span class="btl-dp-slot-acts">' +
+                '<button type="button" class="btl-dp-mini is-save" data-act="save-deck-slot-rename" data-slot="' + esc(sl.slot) + '">저장</button>' +
+                '<button type="button" class="btl-dp-mini" data-act="cancel-deck-slot-rename" data-slot="' + esc(sl.slot) + '">취소</button>' +
+              '</span>' +
+            '</div>';
+          } else {
+            slotsHTML += '<div class="btl-dp-slot" data-slot="' + esc(sl.slot) + '">' +
+              '<button type="button" class="btl-dp-slot-main" data-act="apply-deck-slot" data-slot="' + esc(sl.slot) + '"' + (leadName ? ' title="' + esc(leadName) + '"' : '') + '>' +
+                '<span class="btl-dp-slot-art">' + leadArt + '</span>' +
+                '<span class="btl-dp-slot-body">' +
+                  '<span class="btl-dp-slot-name">' + esc(sl.name) + '</span>' +
+                  '<span class="btl-dp-slot-sub">' + slNoTxt + '번 슬롯 · ' + sl.deck.length + '장' + (leadName ? ' · 대표 ' + esc(leadName) : '') + '</span>' +
+                '</span>' +
+              '</button>' +
+              '<span class="btl-dp-slot-acts">' +
+                '<button type="button" class="btl-dp-mini" data-act="rename-deck-slot" data-slot="' + esc(sl.slot) + '">이름</button>' +
+                '<button type="button" class="btl-dp-mini is-danger" data-act="delete-deck-slot" data-slot="' + esc(sl.slot) + '">삭제</button>' +
+              '</span>' +
+            '</div>';
+          }
         }
         slotsHTML += '</div>';
       } else {
@@ -2806,12 +3111,16 @@
       '<p class="btl-result-reason">' + esc(r.reason || '') + '</p>' +
       (r.summary ? '<p class="btl-result-score">최종 스코어 <b>' + num(r.summary.points.player, 0) + ' : ' + num(r.summary.points.ai, 0) + '</b> · 내 KO <b>' + num(r.summary.koCount.player, 0) + '</b></p>' : '') +
       '<div class="btl-result-vs">vs ' + esc(ai.emoji || '') + ' ' + esc(ai.name || '상대') + '</div>' +
+      (ai.id ? '<div class="btl-result-wl">' + esc(ai.name || '상대') + ' 전적 <b>' + aiRecordFor(ai.id).wins + '승 ' + aiRecordFor(ai.id).losses + '패</b></div>' : '') +
       '<div class="btl-rewardbox"><div class="btl-rewardbox-title">배틀 보상</div>' + rewardsHtml + '</div>' +
       damageSummaryHTML(r.summary) +
       '<div class="btl-result-stats">현재 전적 <b>' + stats.wins + '승 ' + stats.losses + '패</b> · 연승 <b>' + stats.streak + '</b></div>' +
       '<div class="btl-result-btns">' +
-        '<button type="button" class="btl-btn btl-btn--ghost" data-act="result-lobby"> 로비로</button>' +
-        '<button type="button" class="btl-btn btl-btn--gold" data-act="result-again"> 다시하기</button>' +
+        '<button type="button" class="btl-btn btl-btn--gold btl-rematch-main" data-act="result-rematch">같은 덱으로 재도전</button>' +
+        '<div class="btl-result-sub">' +
+          '<button type="button" class="btl-btn btl-btn--ghost" data-act="result-lobby">로비로</button>' +
+          '<button type="button" class="btl-btn btl-btn--ghost" data-act="result-again">다시하기</button>' +
+        '</div>' +
       '</div>' +
       '</div>';
   }
@@ -2890,6 +3199,31 @@
     } catch (e) {}
   }
 
+  function focusSlotRenameInput() {
+    try {
+      if (!S.root || !S.root.querySelector) return;
+      var inp = S.root.querySelector('[data-slot-rename-input]');
+      if (inp) { inp.focus(); try { inp.select(); } catch (e) {} }
+    } catch (e) {}
+  }
+
+  function onRootKeyDown(ev) {
+    if (!ev || !ev.target) return;
+    var t = ev.target;
+    var isRenameInput = !!(t.getAttribute && t.getAttribute('data-slot-rename-input') != null);
+    if (!isRenameInput) return;
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      var row = t.closest ? t.closest('.btl-dp-slot') : null;
+      var btn = row ? row.querySelector('[data-act="save-deck-slot-rename"]') : null;
+      if (btn) btn.click();
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      S.slotRenameSlot = null;
+      paint();
+    }
+  }
+
   function paint() {
     if (!S.root) return;
     var oldHand = S.root.querySelector ? S.root.querySelector('.btl-hand') : null;
@@ -2902,6 +3236,7 @@
     }
     applyFx();
     if (S.screen === 'result' && S.result && S.result.won) spawnConfetti();
+    if (S.screen === 'lobby' && S.deckPickOpen && S.slotRenameSlot != null) focusSlotRenameInput();
   }
 
   function applyFx() {
@@ -3016,11 +3351,15 @@
       case 'select-ai':
         S.selectedAI = t.getAttribute('data-ai');
         S.deckPickOpen = true;
+        S.slotRenameSlot = null;
+        S.slotDelSlot = null;
         audio('tap');
         paint();
         return;
       case 'close-deck-pick':
         S.deckPickOpen = false;
+        S.slotRenameSlot = null;
+        S.slotDelSlot = null;
         audio('tap');
         paint();
         return;
@@ -3031,12 +3370,10 @@
       case 'apply-deck-slot': {
         var slotNum = Number(t.getAttribute('data-slot'));
         try {
-          var rawArr = JSON.parse(localStorage.getItem('ep_local_deck_slots_v1') || '[]');
+          var rawArr = readRawDeckSlots();
           var found = null;
-          if (Array.isArray(rawArr)) {
-            for (var fi = 0; fi < rawArr.length; fi++) {
-              if (rawArr[fi] && Number(rawArr[fi].slot || (fi + 1)) === slotNum) { found = rawArr[fi]; break; }
-            }
+          for (var fi = 0; fi < rawArr.length; fi++) {
+            if (rawArr[fi] && Number(rawArr[fi].slot || (fi + 1)) === slotNum) { found = rawArr[fi]; break; }
           }
           var dCards = found && (Array.isArray(found.deck) ? found.deck : (Array.isArray(found.cards) ? found.cards : null));
           if (dCards && window.GameState && typeof window.GameState.setDeck === 'function') {
@@ -3045,6 +3382,61 @@
             else toast((found.name || (slotNum + '번 덱')) + ' 선택 완료!');
           }
         } catch (e) {}
+        S.slotRenameSlot = null;
+        S.slotDelSlot = null;
+        audio('tap');
+        paint();
+        return;
+      }
+      case 'rename-deck-slot': {
+        var rnSlot = Number(t.getAttribute('data-slot'));
+        S.slotRenameSlot = rnSlot;
+        S.slotDelSlot = null;
+        audio('tap');
+        paint();
+        focusSlotRenameInput();
+        return;
+      }
+      case 'cancel-deck-slot-rename': {
+        S.slotRenameSlot = null;
+        audio('tap');
+        paint();
+        return;
+      }
+      case 'save-deck-slot-rename': {
+        var svSlot = Number(t.getAttribute('data-slot'));
+        var rowEl = t.closest ? t.closest('.btl-dp-slot') : null;
+        var inpEl = rowEl ? rowEl.querySelector('[data-slot-rename-input]') : (S.root ? S.root.querySelector('[data-slot-rename-input="' + svSlot + '"]') : null);
+        var nextName = inpEl ? inpEl.value : '';
+        var savedName = renameDeckSlot(svSlot, nextName);
+        if (savedName) toast('덱 이름을 "' + savedName + '"(으)로 바꿨어요');
+        else toast('덱 이름을 저장하지 못했어요');
+        S.slotRenameSlot = null;
+        audio('tap');
+        paint();
+        return;
+      }
+      case 'delete-deck-slot': {
+        var dlSlot = Number(t.getAttribute('data-slot'));
+        S.slotDelSlot = dlSlot;
+        S.slotRenameSlot = null;
+        audio('tap');
+        paint();
+        return;
+      }
+      case 'cancel-delete-deck-slot': {
+        S.slotDelSlot = null;
+        audio('tap');
+        paint();
+        return;
+      }
+      case 'confirm-delete-deck-slot': {
+        var cdSlot = Number(t.getAttribute('data-slot'));
+        var okDel = deleteDeckSlot(cdSlot);
+        if (okDel) toast('덱 슬롯을 삭제했어요');
+        else toast('삭제할 덱 슬롯을 찾지 못했어요');
+        S.slotDelSlot = null;
+        S.slotRenameSlot = null;
         audio('tap');
         paint();
         return;
@@ -3102,6 +3494,8 @@
       }
       case 'start-battle':
         S.deckPickOpen = false;
+        S.slotRenameSlot = null;
+        S.slotDelSlot = null;
         startBattleFlow();
         return;
       case 'goto-deck':
@@ -3161,6 +3555,9 @@
         return;
       case 'cancel-pending':
         cancelPending();
+        return;
+      case 'result-rematch':
+        rematchSameDeck();
         return;
       case 'result-again':
         restartBattle();
@@ -3378,6 +3775,8 @@
 .btl-opp-name { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; line-height: 1.2; }
 .btl-opp-title { font-size: 11px; font-weight: 700; color: var(--btl-muted); background: rgba(255,255,255,.07); padding: 1px 6px; border-radius: 6px; }
 .btl-opp-clear { font-size: 11px; font-weight: 800; color: #052e16; background: linear-gradient(135deg, #86efac, #4ade80); padding: 1px 7px; border-radius: 999px; }
+.btl-opp-wl { font-size: 10.5px; font-weight: 800; color: #cbd5e1; background: rgba(148,163,184,.16); border: 1px solid rgba(148,163,184,.3); padding: 1px 7px; border-radius: 999px; white-space: nowrap; letter-spacing: .1px; }
+.btl-opp-wl.is-win { color: #fde68a; background: rgba(251,191,36,.16); border-color: rgba(251,191,36,.4); }
 .btl-opp-sub { font-size: 12px; color: var(--btl-muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .btl-opp-stars { color: var(--btl-gold); letter-spacing: 1px; }
 .btl-opp-rewards { display: flex; gap: 5px; flex-wrap: wrap; font-size: 12px; font-weight: 700; }
@@ -3672,7 +4071,11 @@
 .btl-noreward { font-size: 12px; color: var(--btl-muted); grid-column: 1 / -1; padding: 6px; line-height: 1.45; }
 .btl-result-stats { font-size: 12.5px; color: #cbd5e1; }
 .btl-result-stats b { color: #f8fafc; }
-.btl-result-btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; width: 100%; margin-top: 6px; }
+.btl-result-wl { font-size: 12px; color: #cbd5e1; }
+.btl-result-wl b { color: #fde68a; }
+.btl-result-btns { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 6px; }
+.btl-rematch-main { width: 100%; min-height: 56px; font-family: 'Jua', 'Pretendard', sans-serif; font-size: 19px; letter-spacing: .3px; box-shadow: 0 8px 22px rgba(251,191,36,.3), inset 0 -3px 0 rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.6); }
+.btl-result-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
 
 @media (prefers-reduced-motion: reduce) {
   .btl-root *, .btl-root *::before, .btl-root *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -4677,15 +5080,39 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
 .btl-dp-body { display: flex; flex-direction: column; gap: 8px; }
 .btl-dp-step { font-size: 12.5px; font-weight: 800; color: #fde68a; }
 .btl-dp-slots-title { font-size: 11.5px; font-weight: 700; color: #94a3b8; margin-top: 2px; }
-.btl-dp-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 168px; overflow-y: auto; }
+.btl-dp-slots { display: flex; flex-direction: column; gap: 6px; max-height: 228px; overflow-y: auto; padding-right: 2px; }
 .btl-dp-slot {
-  display: flex; align-items: center; gap: 6px; padding: 8px 9px; border-radius: 12px; text-align: left;
-  border: 1px solid rgba(148,163,184,.3); background: rgba(30,41,59,.78); color: #f1f5f9; cursor: pointer;
+  display: flex; align-items: center; gap: 7px; padding: 6px 7px; border-radius: 12px; text-align: left;
+  border: 1px solid rgba(148,163,184,.3); background: rgba(30,41,59,.78); color: #f1f5f9;
 }
-.btl-dp-slot:active { transform: scale(.98); border-color: #fde68a; }
-.btl-dp-slot-no { font-size: 10px; font-weight: 800; color: #fde68a; background: rgba(253,224,71,.14); border-radius: 6px; padding: 2px 5px; flex-shrink: 0; }
-.btl-dp-slot-name { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.btl-dp-slot-cnt { font-size: 10.5px; color: #94a3b8; flex-shrink: 0; }
+.btl-dp-slot.is-editing { border-color: #fde68a; background: rgba(30,41,59,.95); }
+.btl-dp-slot.is-confirm { border-color: rgba(248,113,113,.7); background: rgba(69,26,32,.8); }
+.btl-dp-slot-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 2px;
+  border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit;
+}
+.btl-dp-slot-main:active { transform: scale(.98); }
+.btl-dp-slot-art {
+  flex: 0 0 34px; width: 34px; height: 34px; border-radius: 9px; overflow: hidden; display: grid; place-items: center;
+  background: radial-gradient(circle at 30% 25%, rgba(255,255,255,.16), rgba(11,16,32,.7)); border: 1px solid rgba(255,255,255,.16);
+}
+.btl-dp-slot-art svg, .btl-dp-slot-art img, .btl-dp-slot-art span { width: 100%; height: 100%; display: block; object-fit: cover; }
+.btl-dp-slot-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.btl-dp-slot-name { font-size: 12.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btl-dp-slot-sub { font-size: 10.5px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btl-dp-slot-acts { display: flex; gap: 4px; flex-shrink: 0; }
+.btl-dp-mini {
+  min-height: 34px; padding: 0 8px; border-radius: 9px; font-size: 11px; font-weight: 800; cursor: pointer;
+  border: 1px solid rgba(148,163,184,.4); background: rgba(15,23,42,.75); color: #e2e8f0; white-space: nowrap;
+}
+.btl-dp-mini:active { transform: scale(.95); }
+.btl-dp-mini.is-danger { border-color: rgba(248,113,113,.55); color: #fca5a5; background: rgba(127,29,29,.35); }
+.btl-dp-mini.is-save { border-color: rgba(253,224,71,.7); color: #1b1304; background: linear-gradient(180deg,#fde68a,#fbbf24); }
+.btl-dp-rename-input {
+  width: 100%; min-width: 0; height: 32px; padding: 0 8px; border-radius: 8px; font: inherit; font-size: 12.5px; font-weight: 800;
+  color: #f8fafc; background: rgba(8,13,28,.9); border: 1px solid rgba(253,224,71,.6); outline: none;
+}
+.btl-dp-rename-input:focus { border-color: #fde68a; box-shadow: 0 0 0 2px rgba(253,224,71,.25); }
 .btl-dp-empty { margin: 2px 0; font-size: 11.5px; color: #94a3b8; line-height: 1.4; }
 .btl-dp-start { margin-top: 2px; }
 `;
@@ -4712,6 +5139,7 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
     root.className = 'btl-root';
     try {
       root.addEventListener('click', onRootClick);
+      root.addEventListener('keydown', onRootKeyDown);
       root.addEventListener('pointerdown', onPointerDown);
       root.addEventListener('contextmenu', function (ev) {
         var t = closestAct(ev && ev.target);
@@ -4744,6 +5172,19 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
   window.EPBattleDebug = {
     state: function () { return S; },
     startWith: function (aiId) { S.selectedAI = aiId || S.selectedAI; startBattleFlow(); },
-    finish: function (won, reason) { endBattle(!!won, reason || '디버그'); }
+    finish: function (won, reason) { endBattle(!!won, reason || '디버그'); },
+    aiDeck: function (aiId) {
+      var opps = getOpponents();
+      for (var i = 0; i < opps.length; i++) if (opps[i].id === aiId) return buildAIDeck(opps[i]);
+      return [];
+    },
+    slots: function () { return readDeckSlots(); },
+    renameSlot: function (slot, name) { return renameDeckSlot(slot, name); },
+    deleteSlot: function (slot) { return deleteDeckSlot(slot); },
+    aiRecord: function (aiId) { return aiRecordFor(aiId); },
+    bumpRecord: bumpAIRecord,
+    rematch: rematchSameDeck,
+    lobbyHTML: lobbyHTML,
+    resultHTML: resultHTML
   };
 })();

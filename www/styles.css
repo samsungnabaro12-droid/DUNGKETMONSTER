@@ -707,7 +707,7 @@ img, svg { max-width: 100%; }
   align-items: center;
   gap: 10px;
   padding: 8px 0 2px;
-  perspective: 1100px;
+  perspective: 900px;
   touch-action: pan-y;
 }
 
@@ -2901,4 +2901,199 @@ main.main {
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
   pointer-events: none;
   user-select: none;
+}
+
+/* ============================================================================
+ * v1.7 (#13) — UR · EX · CROWN 카드 3D 홀로그램 틸트 & 스페큘러 시트
+ *   · .dk-holo-scene : 카드를 감싸는 무대(포인터·터치 영역)
+ *   · .dk-holo-card  : perspective(900px) rotateX/rotateY 로 기우는 카드 본체
+ *   · .dk-holo-sheen : 포인터(--dk-mx/--dk-my)를 따라 움직이는 홀로그램 반사막
+ *   · html.dk-lite(경량 모드) · prefers-reduced-motion 에서는 자동 비활성화
+ * ========================================================================== */
+.dk-holo-scene {
+  touch-action: pan-y;
+}
+.dk-holo-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: perspective(900px) rotateX(var(--dk-rx, 0deg)) rotateY(var(--dk-ry, 0deg));
+  transition: transform 0.32s cubic-bezier(0.22, 0.8, 0.24, 1);
+  will-change: transform;
+  border-radius: 14px;
+}
+.dk-holo-scene.is-tilting .dk-holo-card {
+  transition: transform 0.06s linear;
+}
+
+.dk-holo-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 0.22s ease;
+  background:
+    radial-gradient(circle at var(--dk-mx, 50%) var(--dk-my, 50%),
+      rgba(255, 255, 255, 0.56) 0%,
+      rgba(255, 250, 236, 0.2) 16%,
+      rgba(255, 255, 255, 0) 44%),
+    linear-gradient(var(--dk-ha, 120deg),
+      rgba(255, 90, 160, 0.26) 0%,
+      rgba(255, 196, 80, 0.26) 18%,
+      rgba(120, 255, 170, 0.22) 36%,
+      rgba(110, 200, 255, 0.3) 54%,
+      rgba(170, 130, 255, 0.3) 72%,
+      rgba(255, 90, 160, 0.26) 100%);
+  background-size: 100% 100%, 220% 220%;
+  animation: dkHoloShift 2.8s linear infinite;
+  animation-play-state: paused;
+}
+.dk-holo-scene.is-tilting .dk-holo-sheen {
+  opacity: 1;
+  animation-play-state: running;
+}
+.dk-holo-scene.is-holo-crown .dk-holo-sheen {
+  opacity: 0.42;
+}
+.dk-holo-scene.is-tilting.is-holo-crown .dk-holo-sheen {
+  opacity: 1;
+}
+
+@keyframes dkHoloShift {
+  0% { background-position: 0% 50%, 0% 0%; }
+  50% { background-position: 0% 50%, 100% 100%; }
+  100% { background-position: 0% 50%, 0% 0%; }
+}
+
+/* ── 메인 카드 상세 모달(#card-modal): UR · EX · CROWN 전용 홀로그램 강화 레이어 ── */
+.zoom-layout.dk-holo-on .zoom-card-shell > .dk-holo-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 14px;
+  overflow: hidden;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.28;
+  transition: opacity 0.25s ease;
+}
+.zoom-layout.dk-holo-on .zoom-stage.is-tilting .dk-holo-fx {
+  opacity: 0.85;
+}
+.dk-holo-fx > i {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+.dk-holo-fx .dk-holo-grain {
+  inset: -22%;
+  background: conic-gradient(from var(--holo-angle, 120deg) at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 80, 150, 0.24),
+    rgba(255, 210, 80, 0.26),
+    rgba(120, 255, 180, 0.2),
+    rgba(90, 200, 255, 0.26),
+    rgba(170, 120, 255, 0.24),
+    rgba(255, 80, 150, 0.24));
+  opacity: 0.55;
+  filter: blur(6px);
+  animation: dkHoloSpin 5.5s linear infinite;
+  animation-play-state: paused;
+}
+.zoom-layout.dk-holo-on .zoom-stage.is-tilting .dk-holo-grain {
+  animation-play-state: running;
+}
+.zoom-layout.dk-holo-crown .dk-holo-fx .dk-holo-grain {
+  opacity: 0.78;
+}
+.dk-holo-fx .dk-holo-band {
+  left: -55%;
+  right: -55%;
+  top: -35%;
+  bottom: -35%;
+  background: linear-gradient(102deg,
+    rgba(255, 255, 255, 0) 34%,
+    rgba(255, 220, 250, 0.28) 43%,
+    rgba(210, 240, 255, 0.5) 50%,
+    rgba(255, 236, 190, 0.3) 57%,
+    rgba(255, 255, 255, 0) 66%);
+  transform: translateX(calc((var(--mx, 50%) - 50%) * 0.85));
+  filter: blur(1px);
+  opacity: 0.85;
+}
+.dk-holo-fx .dk-holo-spot {
+  inset: 0;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 250, 235, 0.22) 14%,
+    rgba(255, 255, 255, 0) 36%);
+}
+@keyframes dkHoloSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── 상점 카드 크게 보기 프리뷰 (CROWN · UR · EX) ── */
+.dks-prev-stage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.dks-prev-tilt-hint {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #a5b4cc;
+  margin: 0 0 4px;
+  letter-spacing: 0.01em;
+}
+
+/* ── 도감 폴백 상세 모달 (UR · EX · CROWN) ── */
+.dex-modal-card.dk-holo-scene {
+  width: min(66vw, 220px);
+}
+.dex-modal-card .dk-holo-card {
+  width: 100%;
+}
+.dex-modal-card .dk-holo-card > .tcg-card {
+  width: 100%;
+}
+
+/* ── 자동 비활성화: prefers-reduced-motion · 경량 모드(html.dk-lite) ── */
+@media (prefers-reduced-motion: reduce) {
+  .dk-holo-card {
+    transform: none !important;
+    transition: none !important;
+  }
+  .dk-holo-sheen,
+  .dk-holo-fx {
+    display: none !important;
+    animation: none !important;
+  }
+  .zoom-tilt {
+    transform: none !important;
+    transition: none !important;
+  }
+  .zoom-glare,
+  .zoom-sparkles {
+    display: none !important;
+    animation: none !important;
+  }
+}
+html.dk-lite .dk-holo-card {
+  transform: none !important;
+  transition: none !important;
+}
+html.dk-lite .dk-holo-sheen,
+html.dk-lite .dk-holo-fx {
+  display: none !important;
+  animation: none !important;
+}
+html.dk-lite .zoom-tilt {
+  transform: none !important;
+  transition: none !important;
+}
+html.dk-lite .zoom-glare,
+html.dk-lite .zoom-sparkles {
+  display: none !important;
+  animation: none !important;
 }

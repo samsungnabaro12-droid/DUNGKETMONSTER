@@ -42,7 +42,18 @@
     { src: 'assets/voice/smug_29.mp3', text: '중복 카드 쌓아만 두지 말고 합성 좀 해. 내가 일일이 챙겨 줘야 돼?' },
     { src: 'assets/voice/smug_30.mp3', text: '오늘 운세 봐 줄까? 음… 내 말만 잘 들으면 대박 난다.' },
     { src: 'assets/voice/smug_31.mp3', text: '배틀 BGM 신나지? 근데 내 목소리 비트가 더 찰지지 않아?' },
-    { src: 'assets/voice/smug_32.mp3', text: '와, 아직도 안 끄고 버티네? 그래, 이 정도 끈기면 내 수제자 해라.' }
+    { src: 'assets/voice/smug_32.mp3', text: '와, 아직도 안 끄고 버티네? 그래, 이 정도 끈기면 내 수제자 해라.' },
+    // v1.7.7: 544장 확장·v1.7 신카드·새 얼굴 4종·EX·새해 드립 훈수 10종 (Puck)
+    { src: 'assets/voice/smug_41.mp3?v=1.7.7', text: '해피 뉴 이어! 새해 첫 카드 뽑기부터 내가 직접 지켜봐 줄게. 운은 내 기분에 달렸다?' },
+    { src: 'assets/voice/smug_42.mp3?v=1.7.7', text: '544장 시대가 열렸다! 전부 내 얼굴이라니, 부담 좀 되는데? 농담이야, 영광이지.' },
+    { src: 'assets/voice/smug_43.mp3?v=1.7.7', text: '1.7 업데이트로 신카드 220종이 추가됐다며? 다 좋은데, 제일 센 건 역시 내 얼굴 카드지.' },
+    { src: 'assets/voice/smug_44.mp3?v=1.7.7', text: '새 얼굴 사진 네 장도 추가됐다던데, 다 나잖아? 이 정도면 사진관 차려도 되겠어.' },
+    { src: 'assets/voice/smug_45.mp3?v=1.7.7', text: 'EX 뽑고 싶으면 나한테 먼저 빌어. 대신 떴으면 내 얼굴한테 고맙다고 말해.' },
+    { src: 'assets/voice/smug_46.mp3?v=1.7.7', text: '새해라고 들떠 있지? 나는 벌써 544장 도감 다 외웠다. 너는 숙제 다 했냐?' },
+    { src: 'assets/voice/smug_47.mp3?v=1.7.7', text: '덱 자동 완성 쓴다고? 편한 건 좋은데, 그 덱도 내 얼굴 없으면 반쪽이야.' },
+    { src: 'assets/voice/smug_48.mp3?v=1.7.7', text: '고문기구에 새 얼굴도 들어갔다며? 새해부터 찰싹찰싹, 복은 얼굴에서 오는 거야.' },
+    { src: 'assets/voice/smug_49.mp3?v=1.7.7', text: '신규 카드가 나보다 멋있다고? 에이, 그건 아직 544장을 다 못 봤거나 눈이 삐었거나.' },
+    { src: 'assets/voice/smug_50.mp3?v=1.7.7', text: '새해 첫 EX는 나한테 인사하고 뽑아야 대박 난다? 어차피 544장 전부 내 얼굴인데.' }
   ];
 
   var IMAGES = [
@@ -72,7 +83,13 @@
     { sheet: 'assets/sheets/v14_fight_b.jpg', col: 1, row: 1, tag: '투기장 공식 모델' },
     { sheet: 'assets/sheets/v14_metal_a.jpg', col: 1, row: 0, tag: '강철 포스 광고' },
     { sheet: 'assets/sheets/v14_fairy_a.jpg', col: 0, row: 0, tag: '페어리 센터 얼굴' },
-    { sheet: 'assets/sheets/v14_colorless_a.jpg', col: 1, row: 1, tag: '무색 레전드 모델' }
+    { sheet: 'assets/sheets/v14_colorless_a.jpg', col: 1, row: 1, tag: '무색 레전드 모델' },
+
+    // v1.7.7 신규 얼굴 4종 (사용자 제공 누끼 · 정사각 원본이라 정사각 박스로 표시)
+    { src: 'assets/custom/face_v17_1.jpg?v=1.7.7', tag: 'v1.7 신상 각도', square: true },
+    { src: 'assets/custom/face_v17_2.jpg?v=1.7.7', tag: 'v1.7 근엄 정면', square: true },
+    { src: 'assets/custom/face_v17_3.jpg?v=1.7.7', tag: 'v1.7 레전드 포효', square: true },
+    { src: 'assets/custom/face_v17_4.jpg?v=1.7.7', tag: 'v1.7 상큼 미소', square: true }
   ];
 
   var LINES = [
@@ -176,6 +193,8 @@
       '.smug-ad-close:hover,.smug-ad-close:active{background:rgba(27,18,3,.34);transform:scale(.94);}',
       '.smug-ad-media{position:relative;margin:12px 12px 0;border-radius:14px;overflow:hidden;border:1.5px solid rgba(255,216,102,.55);background:#070a15;aspect-ratio:4/3;box-shadow:0 10px 26px rgba(0,0,0,.45);}',
       '.smug-ad-media img{width:100%;height:100%;object-fit:cover;object-position:center 28%;display:block;}',
+      '.smug-ad-media.is-square{aspect-ratio:1/1;}',
+      '.smug-ad-media.is-square img{object-position:center 50%;}',
       '.smug-ad-sheet-tile{width:100%;height:100%;background-repeat:no-repeat;background-size:204% 204%;display:block;}',
       '.smug-ad-media-shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(125deg,rgba(255,255,255,.18) 0%,transparent 32%,transparent 68%,rgba(255,216,102,.18) 100%);}',
       '.smug-ad-tag{position:absolute;left:9px;bottom:9px;padding:4px 9px;border-radius:999px;background:rgba(7,10,22,.82);border:1px solid rgba(255,216,102,.55);color:#ffe694;font-size:11px;font-weight:800;}',
@@ -440,7 +459,7 @@
           '</div>' +
           '<button type="button" class="smug-ad-close" data-smug-close aria-label="광고 닫기">✕</button>' +
         '</div>' +
-        '<div class="smug-ad-media">' +
+        '<div class="smug-ad-media' + (imgPick.item.square ? ' is-square' : '') + '">' +
           renderMedia(imgPick.item) +
           '<div class="smug-ad-media-shine" aria-hidden="true"></div>' +
           '<span class="smug-ad-tag">' + imgPick.item.tag + '</span>' +

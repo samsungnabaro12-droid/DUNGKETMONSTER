@@ -1074,21 +1074,129 @@
     );
   }
 
-  /* ----- 이름 검색 + 결과 영역 부분 갱신 ----- */
+  /* ----- 통합 검색 (v1.7 #5): 이름·ID·번호·속성·진화단계·EX·등급·v1.7 태그 + 결과 영역 부분 갱신 ----- */
   function normSearch(v) {
     return String(v == null ? '' : v).toLowerCase().replace(/\s+/g, '');
   }
-  function matchesSearch(card) {
-    var q = normSearch(searchQuery);
-    if (!q) return true;
-    if (!card) return false;
-    var hay = normSearch([card.name, card.desc, card.effectText].join(' '));
-    if (hay.indexOf(q) !== -1) return true;
-    var atks = Array.isArray(card.attacks) ? card.attacks : [];
-    for (var i = 0; i < atks.length; i++) {
-      if (atks[i] && normSearch(atks[i].name).indexOf(q) !== -1) return true;
+  // 속성 한글/영문 별칭 (예: 불 ↔ fire, 격투 ↔ fighting/fight)
+  var SEARCH_ELEMENT_ALIAS = {
+    fire: ['불', 'fire'],
+    water: ['물', 'water'],
+    grass: ['풀', 'grass'],
+    lightning: ['번개', 'lightning', 'electric'],
+    dark: ['어둠', 'dark'],
+    psychic: ['초능력', 'psychic'],
+    fighting: ['격투', 'fighting', 'fight'],
+    metal: ['강철', 'metal', 'steel'],
+    dragon: ['드래곤', 'dragon'],
+    fairy: ['페어리', 'fairy'],
+    colorless: ['무색', 'colorless']
+  };
+  // 이름·설명 부분일치로는 너무 흔한 토큰 — 카드 태그와 정확히 일치할 때만 매칭
+  var SEARCH_EXACT_ONLY = {
+    c: 1, r: 1, sr: 1, ur: 1, crown: 1, ex: 1,
+    '기본': 1, '1진': 1, '2진': 1, '진화': 1,
+    '신규': 1, '확장': 1, '확장팩': 1, 'v1.7': 1, '1.7': 1, 'v17': 1, new: 1
+  };
+  // 속성명은 카드 태그와 정확히 일치할 때만 매칭 (예: '물' → 물 속성 카드만)
+  (function () {
+    var keys = Object.keys(SEARCH_ELEMENT_ALIAS);
+    for (var k = 0; k < keys.length; k++) {
+      var list = SEARCH_ELEMENT_ALIAS[keys[k]];
+      for (var i = 0; i < list.length; i++) SEARCH_EXACT_ONLY[list[i]] = 1;
     }
-    return false;
+  })();
+  function cardNumberOf(card) {
+    if (!card) return -1;
+    if (card.dexNo != null && card.dexNo !== '' && isFinite(Number(card.dexNo)) && Number(card.dexNo) > 0) return Number(card.dexNo);
+    var m = /^(\d+)/.exec(String(card.setNo || ''));
+    return m ? parseInt(m[1], 10) : -1;
+  }
+  function cardSearchTags(card) {
+    var tags = [];
+    if (!card) return tags;
+    var el = String(card.element || '').toLowerCase();
+    var alias = SEARCH_ELEMENT_ALIAS[el];
+    if (alias) { for (var a = 0; a < alias.length; a++) tags.push(alias[a]); }
+    else if (el) tags.push(el);
+    var kind = String(card.kind || 'monster').toLowerCase();
+    if (kind === 'supporter') { tags.push('서포터', 'supporter'); }
+    else if (kind === 'item') { tags.push('아이템', 'item'); }
+    else if (kind === 'trainer') { tags.push('트레이너', 'trainer'); }
+    else {
+      var st = String(card.stage || '').toLowerCase();
+      if (st === 'basic') { tags.push('기본', 'basic'); }
+      else if (st === 'stage1') { tags.push('1진', '1진화', 'stage1', '진화'); }
+      else if (st === 'stage2') { tags.push('2진', '2진화', 'stage2', '진화'); }
+      else if (card.evolvesFrom) { tags.push('진화'); }
+    }
+    var rar = String(card.rarity || 'C').toUpperCase();
+    tags.push(rar.toLowerCase());
+    if (rar === 'C') tags.push('일반');
+    else if (rar === 'R') tags.push('레어');
+    else if (rar === 'SR') tags.push('홀로');
+    else if (rar === 'CROWN') tags.push('크라운');
+    if (rar === 'UR' || card.isEx || /\bEX\b/i.test(String(card.name || ''))) tags.push('ex');
+    var id = String(card.id || '');
+    if (id.indexOf('v17_') === 0 || cardNumberOf(card) >= 325) {
+      tags.push('v1.7', '1.7', 'v17', '신규', '확장', '확장팩', 'new');
+    }
+    return tags;
+  }
+  var dexSearchTokensCache = { raw: null, tokens: [] };
+  function searchTokens() {
+    var raw = searchQuery;
+    if (dexSearchTokensCache.raw === raw) return dexSearchTokensCache.tokens;
+    dexSearchTokensCache.raw = raw;
+    var s = String(raw == null ? '' : raw).toLowerCase().replace(/(\d)\s*\/\s*(\d)/g, '$1/$2').replace(/^\s+|\s+$/g, '');
+    var out = [];
+    if (s) {
+      var parts = s.split(/\s+/);
+      for (var i = 0; i < parts.length; i++) {
+        var tk = parts[i];
+        if (!tk || !/[0-9a-z\uac00-\ud7a3]/.test(tk)) continue;
+        if (out.indexOf(tk) === -1) out.push(tk);
+      }
+    }
+    dexSearchTokensCache.tokens = out;
+    return out;
+  }
+  function parseNumberToken(token) {
+    var m = /^(?:no\.?|#|제)?(\d{1,3})(?:번)?(?:\/\d{1,3})?$/.exec(token);
+    return m ? parseInt(m[1], 10) : -1;
+  }
+  function matchesSearch(card) {
+    var tokens = searchTokens();
+    if (!tokens.length) return true;
+    if (!card) return false;
+    var tags = null;
+    var hay = null;
+    for (var i = 0; i < tokens.length; i++) {
+      var tk = tokens[i];
+      if (SEARCH_EXACT_ONLY[tk]) {
+        if (!tags) tags = cardSearchTags(card);
+        if (tags.indexOf(tk) === -1) return false;
+        continue;
+      }
+      var num = parseNumberToken(tk);
+      if (num >= 0) {
+        if (cardNumberOf(card) !== num) return false;
+        continue;
+      }
+      if (!tags) tags = cardSearchTags(card);
+      if (tags.indexOf(tk) !== -1) continue;
+      if (hay === null) {
+        hay = normSearch([card.name, card.id, card.desc, card.effectText, card.setNo].join(' '));
+        var atks = Array.isArray(card.attacks) ? card.attacks : [];
+        for (var k = 0; k < atks.length; k++) {
+          var a = atks[k] || {};
+          hay += ' ' + normSearch(String(a.name || '') + ' ' + String(a.effect || ''));
+        }
+      }
+      if (hay.indexOf(tk) !== -1) continue;
+      return false;
+    }
+    return true;
   }
   function isFilteredAny() {
     return filterEl !== 'all' || filterRar !== 'all' || filterEx !== 'all' || filterFav || filterMissing || normSearch(searchQuery).length > 0;
@@ -1100,7 +1208,7 @@
         '<span class="dex-search-ico" aria-hidden="true">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4l4.4 4.4"/></svg>' +
         '</span>' +
-        '<input type="search" class="dex-search-input" id="dex-search-input" data-dex-search placeholder="카드 이름으로 검색" aria-label="카드 이름으로 검색" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" value="' + esc(q) + '">' +
+        '<input type="search" class="dex-search-input" id="dex-search-input" data-dex-search placeholder="이름·속성·EX·v1.7·번호 검색" aria-label="카드 이름·속성·EX·v1.7·번호 검색" title="이름·번호(예: 325, 325/544) · 속성(불/물/풀/fire…) · 진화단계(기본/1진/2진/진화) · EX/CROWN/C/R/SR/UR · v1.7/신규/확장" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" value="' + esc(q) + '">' +
         '<button type="button" class="dex-search-clear" data-dex-action="clear-search" aria-label="검색어 지우기"' + (q ? '' : ' hidden') + '>\u2715</button>' +
       '</div>'
     );
@@ -1345,6 +1453,118 @@
     } catch (e) {}
   }
 
+  /* ============================ v1.7 #13: 3D 홀로그램 틸트 ============================ */
+  // UR · EX · CROWN 카드만 틸트/홀로그램 대상
+  function isHoloCard(card) {
+    if (!card) return false;
+    var rar = String(card.rarity || '').toUpperCase();
+    if (rar === 'UR' || rar === 'CROWN') return true;
+    return !!(card.isEx || /\bEX\b/i.test(String(card.name || '')));
+  }
+  // prefers-reduced-motion 또는 경량 모드(dk_perf_lite_v1 === '1' / html.dk-lite)에서는 자동 비활성화
+  function tiltDisabled() {
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+      if (window.localStorage && window.localStorage.getItem('dk_perf_lite_v1') === '1') return true;
+      var de = document.documentElement;
+      if (de && de.classList && de.classList.contains('dk-lite')) return true;
+    } catch (e) {}
+    return false;
+  }
+  function resetHoloTilt(scene) {
+    if (!scene) return;
+    scene.classList.remove('is-tilting');
+    var card = scene.querySelector ? scene.querySelector('.dk-holo-card') : null;
+    if (card && card.style) {
+      card.style.setProperty('--dk-rx', '0deg');
+      card.style.setProperty('--dk-ry', '0deg');
+      card.style.setProperty('--dk-mx', '50%');
+      card.style.setProperty('--dk-my', '50%');
+      card.style.setProperty('--dk-ha', '120deg');
+    }
+  }
+  function bindHoloTilt(scene, maxTilt) {
+    if (!scene || scene.__dkHoloBound) return;
+    var card = scene.querySelector ? scene.querySelector('.dk-holo-card') : null;
+    if (!card) return;
+    scene.__dkHoloBound = true;
+    var limit = Number(maxTilt) > 0 ? Number(maxTilt) : 15;
+    function onMove(e) {
+      if (tiltDisabled()) { if (scene.classList.contains('is-tilting')) resetHoloTilt(scene); return; }
+      var rect = card.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      var cx = e.clientX, cy = e.clientY;
+      if (cx == null || cy == null) return;
+      var pad = 26;
+      if (cx < rect.left - pad || cx > rect.right + pad || cy < rect.top - pad || cy > rect.bottom + pad) {
+        if (scene.classList.contains('is-tilting')) resetHoloTilt(scene);
+        return;
+      }
+      var nx = Math.max(-1, Math.min(1, ((cx - rect.left) / rect.width) * 2 - 1));
+      var ny = Math.max(-1, Math.min(1, ((cy - rect.top) / rect.height) * 2 - 1));
+      card.style.setProperty('--dk-rx', (-ny * limit).toFixed(2) + 'deg');
+      card.style.setProperty('--dk-ry', (nx * limit).toFixed(2) + 'deg');
+      card.style.setProperty('--dk-mx', ((nx + 1) * 50).toFixed(1) + '%');
+      card.style.setProperty('--dk-my', ((ny + 1) * 50).toFixed(1) + '%');
+      card.style.setProperty('--dk-ha', (120 + nx * 70).toFixed(0) + 'deg');
+      scene.classList.add('is-tilting');
+    }
+    function onEnd() { resetHoloTilt(scene); }
+    scene.addEventListener('pointermove', onMove, { passive: true });
+    scene.addEventListener('pointerdown', onMove, { passive: true });
+    scene.addEventListener('pointerleave', onEnd, { passive: true });
+    scene.addEventListener('pointercancel', onEnd, { passive: true });
+    scene.addEventListener('pointerup', function (e) {
+      if (!e.pointerType || e.pointerType !== 'mouse') onEnd();
+    }, { passive: true });
+    // 포인터 이벤트가 없는 환경: 터치 드래그로도 동작
+    scene.addEventListener('touchmove', function (e) {
+      var t = e.touches && e.touches[0];
+      if (!t) return;
+      onMove({ clientX: t.clientX, clientY: t.clientY });
+    }, { passive: true });
+    scene.addEventListener('touchend', onEnd, { passive: true });
+    scene.addEventListener('touchcancel', onEnd, { passive: true });
+  }
+
+  // 메인 카드 상세 모달(#card-modal, app.js) — UR·EX·CROWN 카드에 홀로그램 강화 레이어를 부착
+  function decorateZoomModal() {
+    var content = document.getElementById('card-modal-content');
+    if (!content) return;
+    var layout = content.querySelector('.zoom-layout');
+    if (!layout) return;
+    var shell = layout.querySelector('.zoom-card-shell');
+    if (!shell) return;
+    var cls = ' ' + String(layout.className || '') + ' ';
+    var m = /\brarity-([A-Z]+)\b/.exec(cls);
+    var rar = m ? m[1].toUpperCase() : 'C';
+    var holo = rar === 'UR' || rar === 'CROWN' || /\bis-ex\b/.test(cls);
+    layout.classList.toggle('dk-holo-on', holo);
+    layout.classList.toggle('dk-holo-crown', rar === 'CROWN');
+    if (!holo) return;
+    if (!shell.querySelector('.dk-holo-fx')) {
+      var fx = document.createElement('div');
+      fx.className = 'dk-holo-fx';
+      fx.setAttribute('aria-hidden', 'true');
+      fx.innerHTML = '<i class="dk-holo-grain"></i><i class="dk-holo-band"></i><i class="dk-holo-spot"></i>';
+      shell.appendChild(fx);
+    }
+  }
+  function watchZoomModal() {
+    var content = document.getElementById('card-modal-content');
+    if (!content) return false;
+    if (content.__dkHoloWatched) return true;
+    content.__dkHoloWatched = true;
+    decorateZoomModal();
+    if (typeof MutationObserver === 'function') {
+      try {
+        var obs = new MutationObserver(function () { decorateZoomModal(); });
+        obs.observe(content, { childList: true });
+      } catch (e) {}
+    }
+    return true;
+  }
+
   /* ============================ 카드 열기 / 폴백 모달 ============================ */
   function openCard(card) {
     if (window.GameUI && typeof window.GameUI.openCardModal === 'function') {
@@ -1354,6 +1574,10 @@
   }
 
   function closeFallbackModal() {
+    if (modalEl) {
+      var sc = modalEl.querySelector ? modalEl.querySelector('.dk-holo-scene') : null;
+      if (sc) resetHoloTilt(sc);
+    }
     if (modalKeyHandler) {
       document.removeEventListener('keydown', modalKeyHandler);
       modalKeyHandler = null;
@@ -1396,6 +1620,7 @@
     var el = elementInfo(card.element);
     var rar = String(card.rarity || 'C').toUpperCase();
     var rarCol = rarityColor(rar);
+    var holo = isHoloCard(card);
     var ov = document.createElement('div');
     ov.className = 'dex-modal';
     ov.setAttribute('role', 'dialog');
@@ -1405,7 +1630,12 @@
       '<div class="dex-modal-backdrop" data-dex-modal-close></div>' +
       '<div class="dex-modal-panel" role="document">' +
         '<button type="button" class="dex-modal-close" data-dex-modal-close aria-label="닫기">✕</button>' +
-        '<div class="dex-modal-card">' + cardHTML(card, { owned: true, level: level, count: count }) + '</div>' +
+        '<div class="dex-modal-card' + (holo ? ' dk-holo-scene' + (rar === 'CROWN' ? ' is-holo-crown' : '') : '') + '">' +
+          (holo ? '<div class="dk-holo-card">' : '') +
+            cardHTML(card, { owned: true, level: level, count: count }) +
+            (holo ? '<div class="dk-holo-sheen" aria-hidden="true"></div>' : '') +
+          (holo ? '</div>' : '') +
+        '</div>' +
         '<div class="dex-modal-name">' + esc(card.name || '') + '</div>' +
         '<div class="dex-modal-tags">' +
           '<span class="dex-modal-tag" style="--tag:' + esc(rarCol) + '">' + esc(rar) + ' · ' + esc(rarityLabel(rar)) + '</span>' +
@@ -1423,6 +1653,10 @@
     );
     document.body.appendChild(ov);
     modalEl = ov;
+    if (holo) {
+      var scene = ov.querySelector('.dex-modal-card.dk-holo-scene');
+      if (scene) bindHoloTilt(scene, 14);
+    }
     modalKeyHandler = function (e) { if (e.key === 'Escape') closeFallbackModal(); };
     document.addEventListener('keydown', modalKeyHandler);
     ov.addEventListener('click', function (e) {
@@ -1571,4 +1805,11 @@
   }
 
   window.GameTabs.dex = { render: render };
+
+  // 메인 카드 상세 모달 홀로그램 강화 레이어 감시 시작 (DOM 준비 전이면 DOMContentLoaded 후)
+  if (!watchZoomModal()) {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', watchZoomModal);
+    }
+  }
 })();

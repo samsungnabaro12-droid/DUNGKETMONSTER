@@ -35,6 +35,16 @@
   var WEAPON_KEY = 'dk_slap_weapon_v1';
   var BASE_COINS = 5;
 
+  /* v1.7.7: 고문기구 얼굴 5종 — 기존 라운지 얼굴 + v1.7 신규 얼굴 4종 (열 때마다 랜덤, 버튼으로 교체) */
+  var FACES = [
+    { id: 'lobby', name: '라운지 셀카',   src: 'assets/lobby-bg.jpg', size: '210% auto', pos: '50% 21%' },
+    { id: 'v17_1', name: 'v1.7 신상 각도', src: 'assets/custom/face_v17_1.jpg?v=1.7.7', size: 'cover', pos: '50% 50%' },
+    { id: 'v17_2', name: 'v1.7 근엄 정면', src: 'assets/custom/face_v17_2.jpg?v=1.7.7', size: 'cover', pos: '50% 50%' },
+    { id: 'v17_3', name: 'v1.7 레전드 포효', src: 'assets/custom/face_v17_3.jpg?v=1.7.7', size: 'cover', pos: '50% 50%' },
+    { id: 'v17_4', name: 'v1.7 상큼 미소', src: 'assets/custom/face_v17_4.jpg?v=1.7.7', size: 'cover', pos: '50% 50%' }
+  ];
+  var lastFaceIdx = -1;
+
   var ST = {
     combo: 0,
     bestCombo: 0,
@@ -42,6 +52,7 @@
     totalCoins: 0,
     crits: 0,
     weapon: 'hand',
+    face: 0,
     side: 1, // 1=오른쪽에서, -1=왼쪽에서
     lastTap: 0,
     cooldownUntil: 0,
@@ -223,7 +234,12 @@
       '@keyframes dksCritPop{0%{opacity:0;transform:translate(-50%,10px) scale(.4) rotate(-8deg)}22%{opacity:1;transform:translate(-50%,-10px) scale(1.4) rotate(4deg)}40%{transform:translate(-50%,-10px) scale(1.02) rotate(-2deg)}100%{opacity:0;transform:translate(-50%,-36px) scale(1.12)}}',
       '.dks-hand.is-w-hammer{font-size:74px;filter:drop-shadow(0 6px 12px rgba(0,0,0,.55));}',
       '.dks-hand.is-w-fan{font-size:72px;}',
-      '.dks-hand.is-w-slipper{font-size:70px;}'
+      '.dks-hand.is-w-slipper{font-size:70px;}',
+      /* v1.7.7: 얼굴 교체 바 (새 얼굴 4종 + 기존 얼굴) */
+      '.dks-face-bar{display:flex;align-items:center;justify-content:center;gap:8px;margin:-6px 0 8px;}',
+      '.dks-face-name{font-size:11px;font-weight:800;color:#fcd34d;letter-spacing:.01em;}',
+      '.dks-face-next{height:28px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,226,133,.45);background:rgba(255,226,133,.12);color:#ffeab0;font-family:"Pretendard",sans-serif;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;}',
+      '.dks-face-next:active{transform:scale(.95);}'
     ].join('\n');
     var st = document.createElement('style');
     st.id = STYLE_ID;
@@ -252,11 +268,15 @@
         '<div class="dks-stage" id="dks-stage">' +
           '<span class="dks-combo-badge" id="dks-combo-badge" aria-hidden="true"></span>' +
           '<button type="button" class="dks-face-btn" id="dks-face-btn" aria-label="얼굴 눌러서 찰싹하고 코인 얻기">' +
-            '<div class="dks-face-img"></div>' +
+            '<div class="dks-face-img" id="dks-face-img"></div>' +
             '<span class="dks-blush is-l"></span>' +
             '<span class="dks-blush is-r"></span>' +
           '</button>' +
           '<span class="dks-hand" id="dks-hand" aria-hidden="true">👋</span>' +
+        '</div>' +
+        '<div class="dks-face-bar">' +
+          '<span class="dks-face-name" id="dks-face-name"></span>' +
+          '<button type="button" class="dks-face-next" id="dks-face-next" aria-label="다음 얼굴로 바꾸기">🔄 얼굴 바꾸기</button>' +
         '</div>' +
         '<p class="dks-quote" id="dks-quote">' + ST.quote + '</p>' +
         '<p class="dks-cool" id="dks-cool"></p>' +
@@ -285,8 +305,43 @@
     document.body.appendChild(m);
     m.querySelector('#dks-close').addEventListener('click', closeModal);
     m.querySelector('#dks-face-btn').addEventListener('click', handleSlap);
+    m.querySelector('#dks-face-next').addEventListener('click', nextFace);
     renderWeapons();
     return m;
+  }
+
+  function faceOf(idx) {
+    var n = FACES.length;
+    var i = ((Math.floor(Number(idx) || 0) % n) + n) % n;
+    return { idx: i, face: FACES[i] };
+  }
+
+  function applyFace() {
+    var f = faceOf(ST.face);
+    var el = document.getElementById('dks-face-img');
+    if (el) {
+      el.style.backgroundImage = 'url("' + f.face.src + '")';
+      el.style.backgroundSize = f.face.size;
+      el.style.backgroundPosition = f.face.pos;
+    }
+    var nm = document.getElementById('dks-face-name');
+    if (nm) nm.textContent = f.face.name;
+  }
+
+  function pickRandomFace() {
+    var n = FACES.length;
+    var i = Math.floor(Math.random() * n);
+    if (n > 1 && i === lastFaceIdx) i = (i + 1) % n;
+    lastFaceIdx = i;
+    ST.face = i;
+  }
+
+  function nextFace() {
+    var cur = faceOf(ST.face).idx;
+    ST.face = (cur + 1) % FACES.length;
+    lastFaceIdx = ST.face;
+    applyFace();
+    try { if (window.GameAudio && window.GameAudio.play) window.GameAudio.play('tap'); } catch (e) {}
   }
 
   function renderWeapons() {
@@ -404,6 +459,8 @@
     injectStyles();
     loadStats();
     var m = ensureModal();
+    pickRandomFace();
+    applyFace();
     updateStatsDom();
     syncCooldownUI();
     m.hidden = false;
@@ -438,7 +495,7 @@
   }
 
   loadStats();
-  window.DungketSlap = { open: openModal, WEAPONS: WEAPONS }; 
+  window.DungketSlap = { open: openModal, WEAPONS: WEAPONS, FACES: FACES, nextFace: nextFace };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountLobbyButton);
   else mountLobbyButton();
 })();
