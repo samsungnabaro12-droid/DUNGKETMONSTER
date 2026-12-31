@@ -4619,20 +4619,20 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
 #topbar .topbar-inner { position: relative !important; }
 .btl-topbar-badge {
   position: absolute; right: 12px; top: 8px; z-index: 4;
-  display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
-  pointer-events: none; text-align: right; max-width: 56%;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+  pointer-events: none; text-align: right; max-width: 60%;
 }
 .btl-tb-ai {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 24px; padding: 0 11px; border-radius: 999px;
-  font-family: 'Do Hyeon','Pretendard',sans-serif; font-size: 13px; line-height: 1; letter-spacing: .04em;
-  border: 1.5px solid #93c5fd; background: linear-gradient(180deg,#2563eb,#1d4ed8); color: #fff;
-  box-shadow: 0 3px 10px rgba(37,99,235,.4);
+  height: 36px; padding: 0 18px; border-radius: 999px;
+  font-family: 'Do Hyeon','Pretendard',sans-serif; font-size: 19px; line-height: 1; letter-spacing: .05em;
+  border: 2px solid #93c5fd; background: linear-gradient(180deg,#2563eb,#1d4ed8); color: #fff;
+  box-shadow: 0 4px 14px rgba(37,99,235,.48);
 }
 .btl-tb-stats {
-  font-size: 11px; line-height: 1.15; color: #e2e8f0; white-space: nowrap;
-  padding: 2px 7px; border-radius: 999px;
-  background: rgba(15,23,42,.82); border: 1px solid rgba(148,163,184,.3);
+  font-size: 12.5px; line-height: 1.2; color: #e2e8f0; white-space: nowrap;
+  padding: 4px 10px; border-radius: 999px;
+  background: rgba(15,23,42,.86); border: 1px solid rgba(148,163,184,.34);
 }
 .btl-tb-stats b { color: #fff; font-weight: 800; }
 .btl-tb-stats b.is-hot { color: #fbbf24; }
