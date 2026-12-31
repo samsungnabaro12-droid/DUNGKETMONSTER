@@ -25,16 +25,15 @@
 
   var SFX_WORDS = ['짝!', '찰싹!', '딱!', '촥!', '뻥!'];
 
-  /* v1.6.25: 무기 선택기 + 확률적 크리티컬 히트 (기본 +5 코인 · 크리티컬 +20 코인) */
+  /* v1.6.27: 무기 선택기 + 콤보 (항상 +5 코인 · 크리티컬 없음) */
   var WEAPONS = [
-    { id: 'hand',    name: '맨손',    emoji: '👋', crit: 0.15, words: ['짝!', '찰싹!', '딱!', '촥!'],            hitLine: '손바닥이 시원하게 날아든다!' },
-    { id: 'slipper', name: '슬리퍼',  emoji: '🩴', crit: 0.22, words: ['휙-찰싹!', '따귀!', '탁!', '슬리퍼 강타!'],  hitLine: '슬리퍼 밑창이 묵직하게 꽂힌다!' },
-    { id: 'fan',     name: '부채',    emoji: '🪭', crit: 0.18, words: ['휙-촥!', '부채질 찰싹!', '파닥!'],          hitLine: '부채 바람이 얼굴을 때린다!' },
-    { id: 'hammer',  name: '뿅망치',  emoji: '🔨', crit: 0.28, words: ['뿅!', '뽁!', '뿅망치 강타!'],              hitLine: '뿅망치가 머리에 뽁 하고 올라간다!' }
+    { id: 'hand',    name: '맨손',    emoji: '👋', words: ['짝!', '찰싹!', '딱!', '촥!'],            hitLine: '손바닥이 시원하게 날아든다!' },
+    { id: 'slipper', name: '슬리퍼',  emoji: '🩴', words: ['휙-찰싹!', '따귀!', '탁!', '슬리퍼 강타!'],  hitLine: '슬리퍼 밑창이 묵직하게 꽂힌다!' },
+    { id: 'fan',     name: '부채',    emoji: '🪭', words: ['휙-촥!', '부채질 찰싹!', '파닥!'],          hitLine: '부채 바람이 얼굴을 때린다!' },
+    { id: 'hammer',  name: '뿅망치',  emoji: '🔨', words: ['뿅!', '뽁!', '뿅망치 강타!'],              hitLine: '뿅망치가 머리에 뽁 하고 올라간다!' }
   ];
   var WEAPON_KEY = 'dk_slap_weapon_v1';
   var BASE_COINS = 5;
-  var CRIT_COINS = 20;
 
   var ST = {
     combo: 0,
@@ -47,7 +46,7 @@
     lastTap: 0,
     cooldownUntil: 0,
     cooldownTimer: null,
-    quote: '얼굴을 탭하면 찰싹! 기본 +5 코인 · 크리티컬 +20 코인! (쿨타임 5초)'
+    quote: '얼굴을 탭하면 찰싹! 한 번에 +5 코인! (쿨타임 5초)'
   };
   var COOLDOWN_MS = 5000;
 
@@ -248,7 +247,7 @@
           '<h2>고문기구 · 찰싹 클리커</h2>' +
           '<button type="button" class="dks-close" id="dks-close" aria-label="닫기">&times;</button>' +
         '</div>' +
-        '<p class="dks-sub">※ 순수 개그용 뿅짝 미니게임! 기본 <b>+5 코인</b> · 크리티컬 <b>+20 코인</b> (쿨타임 5초)</p>' +
+        '<p class="dks-sub">※ 순수 개그용 뿅짝 미니게임! 한 번에 <b>+5 코인</b> (쿨타임 5초)</p>' +
         '<div class="dks-weapons" id="dks-weapons" role="group" aria-label="무기 선택"></div>' +
         '<div class="dks-stage" id="dks-stage">' +
           '<span class="dks-combo-badge" id="dks-combo-badge" aria-hidden="true"></span>' +
@@ -297,7 +296,7 @@
     for (var i = 0; i < WEAPONS.length; i++) {
       var w = WEAPONS[i];
       var on = ST.weapon === w.id;
-      html += '<button type="button" class="dks-wbtn' + (on ? ' is-on' : '') + '" data-dks-weapon="' + w.id + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + w.name + ' · 크리티컬 ' + Math.round(w.crit * 100) + '%">' +
+      html += '<button type="button" class="dks-wbtn' + (on ? ' is-on' : '') + '" data-dks-weapon="' + w.id + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + w.name + '">' +
         '<em aria-hidden="true">' + w.emoji + '</em><span>' + w.name + '</span></button>';
     }
     wrap.innerHTML = html;
@@ -351,14 +350,10 @@
     if (ST.combo > ST.bestCombo) ST.bestCombo = ST.combo;
     ST.lastTap = now;
     ST.totalHits++;
-    var isCrit = Math.random() < w.crit;
-    var gained = isCrit ? CRIT_COINS : BASE_COINS;
-    if (isCrit) ST.crits++;
+    var gained = BASE_COINS;
     ST.totalCoins += gained;
     ST.side = -ST.side;
-    ST.quote = isCrit
-      ? ('💥 크리티컬 히트! ' + w.emoji + ' ' + w.hitLine + ' (+' + gained + ' 코인)')
-      : (w.emoji + ' ' + w.hitLine + ' ' + QUOTES[Math.floor(Math.random() * QUOTES.length)]);
+    ST.quote = w.emoji + ' ' + w.hitLine + ' ' + QUOTES[Math.floor(Math.random() * QUOTES.length)];
     saveStats();
     grantCoins(gained);
     playSlapSound();
@@ -377,19 +372,19 @@
       hand.className = 'dks-hand is-w-' + w.id;
       void hand.offsetWidth;
       hand.classList.add(ST.side > 0 ? 'is-go-r' : 'is-go-l');
-      if (isCrit) hand.style.fontSize = '86px'; else hand.style.fontSize = '';
+      hand.style.fontSize = '';
     }
     if (stage) {
       var pop = document.createElement('span');
-      pop.className = 'dks-pop' + (isCrit ? ' is-crit' : '');
+      pop.className = 'dks-pop';
       pop.textContent = w.words[Math.floor(Math.random() * w.words.length)];
       stage.appendChild(pop);
       var cp = document.createElement('span');
-      cp.className = 'dks-coin-pop' + (isCrit ? ' is-crit' : '');
-      cp.textContent = isCrit ? ('CRITICAL! +' + gained + ' 코인') : ('+' + gained + ' 코인');
+      cp.className = 'dks-coin-pop';
+      cp.textContent = '+' + gained + ' 코인';
       stage.appendChild(cp);
-      setTimeout(function () { if (pop.parentNode) pop.parentNode.removeChild(pop); }, isCrit ? 760 : 550);
-      setTimeout(function () { if (cp.parentNode) cp.parentNode.removeChild(cp); }, isCrit ? 900 : 700);
+      setTimeout(function () { if (pop.parentNode) pop.parentNode.removeChild(pop); }, 550);
+      setTimeout(function () { if (cp.parentNode) cp.parentNode.removeChild(cp); }, 700);
     }
     var badge = document.getElementById('dks-combo-badge');
     if (badge) {
@@ -434,7 +429,7 @@
     btn.type = 'button';
     btn.className = 'dks-lobby-btn';
     btn.textContent = '고문기구';
-    btn.title = '개그용 찰싹 클리커 (기본 +5 · 크리티컬 +20 코인 · 쿨타임 5초)';
+    btn.title = '개그용 찰싹 클리커 (+5 코인 · 쿨타임 5초)';
     btn.addEventListener('click', function () {
       try { if (window.GameAudio && window.GameAudio.play) window.GameAudio.play('tap'); } catch (e) {}
       openModal();
