@@ -424,6 +424,53 @@
   border: 1px solid var(--d-border);
   min-width: 0;
 }
+.dex-filters.is-collapsed { gap: 0; padding: 8px 10px; }
+.dex-filters.is-collapsed .dex-filter-body { display: none; }
+.dex-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dex-filter-head-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: rgba(226, 232, 240, .86);
+}
+.dex-filter-active-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, .2);
+  border: 1px solid rgba(250, 204, 21, .5);
+  color: #fde68a;
+  font-size: 10px;
+  font-weight: 800;
+}
+.dex-filter-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, .42);
+  background: rgba(30, 41, 59, .85);
+  color: #f1f5f9;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dex-filter-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .dex-filter-row {
   display: flex;
   flex-wrap: nowrap;
@@ -805,6 +852,9 @@
   var filterRar = 'all';
   var filterEx = 'all'; // 'all' | 'normal' | 'ex'
   var filterFav = false;
+  var filtersCollapsed = (function () {
+    try { return localStorage.getItem('dk_dex_filters_collapsed_v1') === '1'; } catch (e) { return false; }
+  })();
   var searchQuery = '';
   var modalEl = null;
   var modalKeyHandler = null;
@@ -990,11 +1040,20 @@
         exChips +
       '</div>'
     );
+    var activeCount = (filterEl !== 'all' ? 1 : 0) + (filterRar !== 'all' ? 1 : 0) + (filterEx !== 'all' ? 1 : 0) + (filterFav ? 1 : 0);
     return (
-      '<div class="dex-filters" role="group" aria-label="도감 필터">' +
-        favChip +
-        '<div class="dex-filter-row" role="group" aria-label="속성 필터">' + elChips + '</div>' +
-        '<div class="dex-filter-row" role="group" aria-label="등급 필터">' + rarChips + '</div>' +
+      '<div class="dex-filters' + (filtersCollapsed ? ' is-collapsed' : '') + '" role="group" aria-label="도감 필터">' +
+        '<div class="dex-filter-head">' +
+          '<span class="dex-filter-head-label">필터' + (activeCount ? '<span class="dex-filter-active-badge">' + activeCount + '개 적용중</span>' : '') + '</span>' +
+          '<button type="button" class="dex-filter-toggle-btn" data-dex-action="toggle-filters" aria-expanded="' + (filtersCollapsed ? 'false' : 'true') + '">' +
+            (filtersCollapsed ? '필터 펼치기 ▾' : '필터 접기 ▴') +
+          '</button>' +
+        '</div>' +
+        '<div class="dex-filter-body">' +
+          favChip +
+          '<div class="dex-filter-row" role="group" aria-label="속성 필터">' + elChips + '</div>' +
+          '<div class="dex-filter-row" role="group" aria-label="등급 필터">' + rarChips + '</div>' +
+        '</div>' +
       '</div>'
     );
   }
@@ -1407,6 +1466,13 @@
     if (act === 'reset') { resetFilters(); return; }
     if (act === 'clear-search') { clearSearch(); return; }
     if (act === 'toggle-fav') { toggleFavFilter(); return; }
+    if (act === 'toggle-filters') {
+      filtersCollapsed = !filtersCollapsed;
+      try { localStorage.setItem('dk_dex_filters_collapsed_v1', filtersCollapsed ? '1' : '0'); } catch (err) {}
+      play('tap');
+      draw();
+      return;
+    }
   }
 
   function onInput(e) {
