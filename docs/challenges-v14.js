@@ -426,12 +426,6 @@
         t * 10, 0, t * 3,
         function (m) { return m.tickets; });
     });
-    [100, 300, 500, 1000, 2000, 5000].forEach(function (t) {
-      add('eco_d_' + t, 'economy', '💠', '강화 가루 · ' + fmtNum(t),
-        '강화 가루를 ' + fmtNum(t) + ' 이상 보유하세요.', t,
-        100, 1, 30,
-        function (m) { return m.dust; });
-    });
 
     // 8. v1.4 & 스페셜 (20개)
     [1, 5, 10, 25, 50, 75, 100].forEach(function (t) {

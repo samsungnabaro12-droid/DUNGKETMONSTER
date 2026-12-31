@@ -71,7 +71,7 @@
     { id: 'decks', label: '덱 슬롯', icon: 'layers', title: '덱 슬롯', sub: '현재 덱을 20개 슬롯에 저장해 두고 언제든 불러오세요.' },
     { id: 'history', label: '전적', icon: 'history', title: '배틀 전적', sub: '최근 20경기의 승패·스코어·MVP를 기록해요.' },
     { id: 'ach', label: '업적/칭호', icon: 'medal', title: '업적 & 칭호', sub: '배틀·수집·강화 기록으로 칭호를 해금하고 하나를 장착하세요.', dot: 'ach' },
-    { id: 'dex', label: '도감 보상', icon: 'gift', title: '도감 완성 보상', sub: '도감을 30%·50%·80%·100% 채우면 티켓과 강화 가루를 드려요.', dot: 'dex' },
+    { id: 'dex', label: '도감 보상', icon: 'gift', title: '도감 완성 보상', sub: '도감을 30%·50%·80%·100% 채우면 티켓을 드려요.', dot: 'dex' },
     { id: 'checkin', label: '출석', icon: 'calendar', title: '7일 출석 보드', sub: '하루 한 번 출석하고 Day 7까지 보상을 챙기세요.', dot: 'checkin' }
   ];
   var PANE_IDS = ['decks', 'history', 'ach', 'dex', 'checkin'];
@@ -82,10 +82,10 @@
 
   var DEX_MILESTONES = [30, 50, 80, 100];
   var DEX_REWARD_FALLBACK = {
-    30: { tickets: 2, dust: 200 },
-    50: { tickets: 3, dust: 400 },
-    80: { tickets: 5, dust: 800 },
-    100: { tickets: 10, dust: 2000 }
+    30: { tickets: 2 },
+    50: { tickets: 3 },
+    80: { tickets: 5 },
+    100: { tickets: 10 }
   };
   var CHECKIN_REWARD_FALLBACK = {
     1: { tickets: 1, dust: 0 },
@@ -2357,14 +2357,13 @@
   function rewardChip(kind, val) {
     var v = Number(val) || 0;
     if (v <= 0) return '';
-    return '<i>' + icon(kind === 'ticket' ? 'ticket' : 'dust', 14) + (kind === 'ticket' ? '티켓 ' : '가루 ') + v + '</i>';
+    return kind === 'ticket' ? '<i>' + icon('ticket', 14) + '티켓 ' + v + '</i>' : '';
   }
 
   function dexRewardText(rw) {
     rw = rw || {};
     var parts = [];
     if (Number(rw.tickets) > 0) parts.push('티켓 ' + Number(rw.tickets));
-    if (Number(rw.dust) > 0) parts.push('강화 가루 ' + Number(rw.dust));
     return parts.join(' + ') || '보상';
   }
 
@@ -2480,10 +2479,7 @@
 
   function checkinRewardText(b) {
     var t = Number(b.tickets) || 0;
-    var ds = Number(b.dust) || 0;
-    if (t > 0 && ds > 0) return '티켓 ' + t + ' + 가루 ' + ds;
     if (t > 0) return '티켓 ' + t;
-    if (ds > 0) return '가루 ' + ds;
     return '보상';
   }
 
@@ -2525,7 +2521,7 @@
       '</div>';
     }
     h += '</div>';
-    h += '<p class="epf-hint" style="margin-top:10px">Day 7 보상은 티켓 5장 + 강화 가루 1000. 하루를 건너뛰면 Day 1부터 다시 시작돼요.</p>';
+    h += '<p class="epf-hint" style="margin-top:10px">Day 7 보상은 티켓 5장! 하루를 건너뛰면 Day 1부터 다시 시작돼요.</p>';
     return h;
   }
 

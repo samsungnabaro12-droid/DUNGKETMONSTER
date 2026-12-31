@@ -1502,9 +1502,7 @@
     // 이름표(일반/레어/홀로/EX)를 행 아래에 요약
     var legend = order.map(function (k) {
       var col = rarityColor(k) || (rar[k] && rar[k].color);
-      var dv = num(rar[k] && rar[k].dustValue, 0);
-      return '<span style="color:' + esc(col) + ';font-weight:800">' + esc(k) + '</span> ' + esc(rarityLabel(k)) +
-        (dv > 0 ? ' <span style="opacity:.75">(가루 +' + dv + ')</span>' : '');
+      return '<span style="color:' + esc(col) + ';font-weight:800">' + esc(k) + '</span> ' + esc(rarityLabel(k));
     }).join(' · ');
     var limit = num(c.PITY_LIMIT, 10);
     var maxCopies = num(c.MAX_COPIES, 2);
@@ -1586,8 +1584,6 @@
     var badgeHTML = '';
     if (item.isNew) {
       badgeHTML += '<span class="gacha-new-badge">NEW</span>';
-    } else if (dust > 0) {
-      badgeHTML += '<span class="gacha-dust-badge">+' + dust + ' 가루</span>';
     } else {
       badgeHTML += '<span class="gacha-dust-badge is-dup">중복 · x' + count + '</span>';
     }

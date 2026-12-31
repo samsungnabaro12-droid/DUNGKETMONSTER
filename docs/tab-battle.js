@@ -1992,7 +1992,6 @@
           '<span class="btl-opp-rewards">' +
             '<span>코인 ' + rw.coins + '</span>' +
             '<span>티켓 ' + rw.tickets + '</span>' +
-            '<span>가루 ' + rw.dust + '</span>' +
           '</span>' +
         '</span>' +
         '<span class="btl-opp-check">' + (selected ? '✓' : '') + '</span>' +
@@ -2728,7 +2727,6 @@
       rewardsHtml = '<div class="btl-rewards">' +
         '<div class="btl-reward"><span class="btl-reward-em"></span><b>+' + num(r.rewards.coins, 0) + '</b><span>코인</span></div>' +
         '<div class="btl-reward"><span class="btl-reward-em"></span><b>+' + num(r.rewards.tickets, 0) + '</b><span>티켓</span></div>' +
-        '<div class="btl-reward"><span class="btl-reward-em"></span><b>+' + num(r.rewards.dust, 0) + '</b><span>가루</span></div>' +
         '</div>';
     } else {
       rewardsHtml = '<div class="btl-rewards"><div class="btl-noreward">이번 배틀은 보상이 없어요. 덱을 다듬어 다시 도전해 보세요!</div></div>';
