@@ -2031,25 +2031,87 @@
     var startLabel = info.ok ? '배틀 시작!' : '자동 완성 후 배틀 시작!';
     var startNote = info.ok ? '' : '<p class="btl-start-note">덱이 완성되지 않아 자동으로 20장 기본 덱을 채워서 시작해요.</p>';
 
-    var heroSwordSvg = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f5d988" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>';
+    var selectedOpp = null;
+    for (var si = 0; si < opps.length; si++) if (opps[si].id === S.selectedAI) selectedOpp = opps[si];
+    if (!selectedOpp && opps.length) selectedOpp = opps[0];
+
+    var deckPickModal = '';
+    if (S.deckPickOpen && selectedOpp) {
+      var selEl = elInfo(selectedOpp.element);
+      var selRw = normalizeRewards(selectedOpp.rewards);
+      var selIcon = (window.CardArt && typeof window.CardArt.elementIcon === 'function')
+        ? window.CardArt.elementIcon(selectedOpp.element, 24)
+        : esc(selEl.name);
+      var savedSlots = [];
+      try {
+        var rawSlots = JSON.parse(localStorage.getItem('ep_local_deck_slots_v1') || '[]');
+        if (Array.isArray(rawSlots)) {
+          for (var rs = 0; rs < rawSlots.length; rs++) {
+            var it = rawSlots[rs];
+            var arr = it && (Array.isArray(it.deck) ? it.deck : (Array.isArray(it.cards) ? it.cards : null));
+            if (it && arr && arr.length > 0) savedSlots.push({ slot: it.slot || (rs + 1), name: it.name || ((it.slot || (rs + 1)) + '번 덱'), deck: arr });
+          }
+        }
+      } catch (e) {}
+      var slotsHTML = '';
+      if (savedSlots.length) {
+        slotsHTML = '<div class="btl-dp-slots-title">저장된 덱 슬롯 선택</div><div class="btl-dp-slots">';
+        for (var slIdx = 0; slIdx < savedSlots.length; slIdx++) {
+          var sl = savedSlots[slIdx];
+          slotsHTML += '<button type="button" class="btl-dp-slot" data-act="apply-deck-slot" data-slot="' + esc(sl.slot) + '">' +
+            '<span class="btl-dp-slot-no">' + (Number(sl.slot) < 10 ? '0' + sl.slot : sl.slot) + '</span>' +
+            '<span class="btl-dp-slot-name">' + esc(sl.name) + '</span>' +
+            '<span class="btl-dp-slot-cnt">' + sl.deck.length + '장</span>' +
+          '</button>';
+        }
+        slotsHTML += '</div>';
+      } else {
+        slotsHTML = '<p class="btl-dp-empty">저장된 덱 슬롯이 없어요. 현재 덱으로 바로 시작하거나 덱 편집으로 꾸며 보세요.</p>';
+      }
+      deckPickModal = '<div class="btl-overlay btl-dp-overlay" data-act="close-deck-pick">' +
+        '<div class="btl-dp-modal" data-act="noop">' +
+          '<div class="btl-dp-head">' +
+            '<span class="btl-opp-emoji" style="width:42px;height:42px;background:' + (selEl.color ? selEl.color + '22' : 'var(--btl-surface2)') + ';border-color:' + (selEl.color ? selEl.color + '66' : 'var(--btl-border)') + '">' + selIcon + '</span>' +
+            '<div class="btl-dp-oppinfo">' +
+              '<div class="btl-dp-oppname">' + esc(selectedOpp.name) +
+                (selectedOpp.title ? '<span class="btl-opp-title">' + esc(selectedOpp.title) + '</span>' : '') + '</div>' +
+              '<div class="btl-dp-oppsub">' + esc(selEl.name) + ' 덱 <span class="btl-opp-stars">' + difficultyStars(selectedOpp.difficulty) + '</span> · 코인 ' + selRw.coins + ' · 티켓 ' + selRw.tickets + '</div>' +
+            '</div>' +
+            '<button type="button" class="btl-dp-close" data-act="close-deck-pick" aria-label="닫기">×</button>' +
+          '</div>' +
+          '<div class="btl-dp-body">' +
+            '<div class="btl-dp-step">사용할 덱을 선택하세요</div>' +
+            deckCard +
+            slotsHTML +
+          '</div>' +
+          '<button type="button" class="btl-start btl-dp-start" data-act="start-battle">' + startLabel + '</button>' +
+          startNote +
+        '</div>' +
+      '</div>';
+    }
+
+    var heroSwordSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f5d988" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>';
     return '<div class="btl-lobby">' +
-      '<div class="btl-hero">' +
-        '<span class="btl-hero-badge">' + heroSwordSvg + '</span>' +
-        '<div class="btl-hero-text">' +
-          '<h2 class="btl-hero-title">AI 배틀</h2>' +
-          '<p class="btl-hero-sub">20장 덱으로 펼치는 3분 승부 · 먼저 3포인트를 얻으면 승리!</p>' +
+      '<div class="btl-compact-head">' +
+        '<div class="btl-compact-left">' +
+          '<span class="btl-compact-ico">' + heroSwordSvg + '</span>' +
+          '<h2 class="btl-compact-title">AI 배틀</h2>' +
+        '</div>' +
+        '<div class="btl-compact-right">' +
+          '<div class="btl-mode-mini">' +
+            '<button type="button" class="btl-mm-btn is-ai is-on" data-act="noop">AI</button>' +
+            '<button type="button" class="btl-mm-btn is-multi" id="btl-mode-multi" data-act="open-multi">멀티</button>' +
+          '</div>' +
+          '<div class="btl-stat-mini">' +
+            '<span><b>' + stats.wins + '승 ' + stats.losses + '패</b></span>' +
+            '<span>연승 <b class="' + (stats.streak > 0 ? 'is-hot' : '') + '">' + stats.streak + '</b></span>' +
+            '<span>최고 <b>' + Math.max(stats.best, stats.streak) + '</b></span>' +
+          '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="btl-statrow">' +
-        '<div class="btl-stat"><span class="btl-stat-k">전적</span><b>' + stats.wins + '승 ' + stats.losses + '패</b></div>' +
-        '<div class="btl-stat"><span class="btl-stat-k">연승</span><b class="' + (stats.streak > 0 ? 'is-hot' : '') + '">' + stats.streak + '</b></div>' +
-        '<div class="btl-stat"><span class="btl-stat-k">최고 연승</span><b>' + Math.max(stats.best, stats.streak) + '</b></div>' +
-      '</div>' +
-      deckCard +
-      '<div class="btl-opps-title">도전할 상대를 선택하세요</div>' +
+      '<div class="btl-opps-title">도전할 상대를 선택하세요 <span class="btl-opps-hint">· 누르면 덱 선택</span></div>' +
       '<div class="btl-opps">' + oppHTML + '</div>' +
-      '<button type="button" class="btl-start" data-act="start-battle">' + startLabel + '</button>' +
-      startNote +
+      deckPickModal +
       '<details class="btl-rules">' +
         '<summary> 룰 요약 보기</summary>' +
         '<ul>' +
@@ -2813,22 +2875,6 @@
     var oldHand = S.root.querySelector ? S.root.querySelector('.btl-hand') : null;
     var sl = oldHand ? oldHand.scrollLeft : 0;
     S.root.innerHTML = htmlForScreen();
-    if (S.screen === 'lobby') {
-      var modeBar = document.createElement('div');
-      modeBar.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;';
-      modeBar.innerHTML =
-        '<button type="button" id="btl-mode-single" style="display:flex;align-items:center;justify-content:center;gap:6px;height:46px;border-radius:14px;border:2px solid #93c5fd;background:linear-gradient(180deg,#2563eb,#1d4ed8);color:#fff;font-family:\'Do Hyeon\',sans-serif;font-size:15px;box-shadow:0 4px 0 #1e3a8a;cursor:pointer;">' +
-          '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>' +
-          '싱글 AI 대전</button>' +
-        '<button type="button" id="btl-mode-multi" style="display:flex;align-items:center;justify-content:center;gap:6px;height:46px;border-radius:14px;border:2px solid #fde68a;background:linear-gradient(180deg,#f59e0b,#d97706);color:#1f1302;font-family:\'Do Hyeon\',sans-serif;font-size:15px;box-shadow:0 4px 0 #78350f;cursor:pointer;">' +
-          '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/></svg>' +
-          '멀티 친구 대전</button>';
-      S.root.insertBefore(modeBar, S.root.firstChild);
-      var mBtn = document.getElementById('btl-mode-multi');
-      if (mBtn) mBtn.addEventListener('click', function () {
-        if (window.GamePvP && typeof window.GamePvP.open === 'function') window.GamePvP.open();
-      });
-    }
     if (sl) {
       var nh = S.root.querySelector ? S.root.querySelector('.btl-hand') : null;
       if (nh) nh.scrollLeft = sl;
@@ -2948,9 +2994,40 @@
     switch (act) {
       case 'select-ai':
         S.selectedAI = t.getAttribute('data-ai');
+        S.deckPickOpen = true;
         audio('tap');
         paint();
         return;
+      case 'close-deck-pick':
+        S.deckPickOpen = false;
+        audio('tap');
+        paint();
+        return;
+      case 'open-multi':
+        audio('tap');
+        if (window.GamePvP && typeof window.GamePvP.open === 'function') window.GamePvP.open();
+        return;
+      case 'apply-deck-slot': {
+        var slotNum = Number(t.getAttribute('data-slot'));
+        try {
+          var rawArr = JSON.parse(localStorage.getItem('ep_local_deck_slots_v1') || '[]');
+          var found = null;
+          if (Array.isArray(rawArr)) {
+            for (var fi = 0; fi < rawArr.length; fi++) {
+              if (rawArr[fi] && Number(rawArr[fi].slot || (fi + 1)) === slotNum) { found = rawArr[fi]; break; }
+            }
+          }
+          var dCards = found && (Array.isArray(found.deck) ? found.deck : (Array.isArray(found.cards) ? found.cards : null));
+          if (dCards && window.GameState && typeof window.GameState.setDeck === 'function') {
+            var res = window.GameState.setDeck(dCards);
+            if (res && res.ok === false) toast(res.reason || '덱을 불러오지 못했어요');
+            else toast((found.name || (slotNum + '번 덱')) + ' 선택 완료!');
+          }
+        } catch (e) {}
+        audio('tap');
+        paint();
+        return;
+      }
       case 'pick-promote-active': {
         var bPro = S.B;
         if (!bPro || !bPro.promotePhase) return;
@@ -3003,6 +3080,7 @@
         return;
       }
       case 'start-battle':
+        S.deckPickOpen = false;
         startBattleFlow();
         return;
       case 'goto-deck':
@@ -4516,6 +4594,69 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
 .btl-screen svg.tcg-art-fallback[style*="display: none"],
 .btl-overlay svg.tcg-art-fallback[style*="display:none"],
 .btl-overlay svg.tcg-art-fallback[style*="display: none"] { display: none !important; }
+/* v1.7: 우측 상단 압축 헤더 + 상대 선택 후 덱 선택 모달 */
+.btl-compact-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  padding: 2px 2px 6px; margin-bottom: 2px;
+}
+.btl-compact-left { display: flex; align-items: center; gap: 6px; min-width: 0; padding-top: 4px; }
+.btl-compact-ico {
+  width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(245,217,136,.14); border: 1px solid rgba(245,217,136,.38); flex-shrink: 0;
+}
+.btl-compact-title { margin: 0; font-family: 'Do Hyeon','Pretendard',sans-serif; font-size: 18px; color: #f8fafc; letter-spacing: .01em; white-space: nowrap; }
+.btl-compact-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; flex-shrink: 0; }
+.btl-mode-mini { display: inline-flex; align-items: center; gap: 4px; }
+.btl-mm-btn {
+  height: 24px; padding: 0 10px; border-radius: 999px; font-family: 'Do Hyeon','Pretendard',sans-serif;
+  font-size: 11px; line-height: 1; cursor: pointer; white-space: nowrap;
+}
+.btl-mm-btn.is-ai {
+  border: 1.5px solid #93c5fd; background: linear-gradient(180deg,#2563eb,#1d4ed8); color: #fff;
+}
+.btl-mm-btn.is-multi {
+  border: 1.5px solid #fde68a; background: linear-gradient(180deg,#f59e0b,#d97706); color: #1f1302;
+}
+.btl-stat-mini {
+  display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+  padding: 3px 8px; border-radius: 999px; font-size: 10.5px; color: #cbd5e1;
+  background: rgba(15,23,42,.82); border: 1px solid rgba(148,163,184,.28); white-space: nowrap;
+}
+.btl-stat-mini b { color: #f8fafc; font-weight: 800; }
+.btl-stat-mini b.is-hot { color: #fbbf24; }
+.btl-opps-hint { font-size: 11px; font-weight: 600; color: #94a3b8; }
+.btl-dp-overlay { background: rgba(5,10,22,.78) !important; backdrop-filter: blur(4px); }
+.btl-dp-modal {
+  width: min(94vw, 420px); max-height: 86vh; overflow-y: auto;
+  border-radius: 20px; padding: 14px;
+  background: linear-gradient(180deg,#111d36,#0b1326);
+  border: 1.5px solid rgba(255,226,133,.5);
+  box-shadow: 0 22px 60px rgba(0,0,0,.65);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.btl-dp-head { display: flex; align-items: center; gap: 10px; }
+.btl-dp-oppinfo { flex: 1; min-width: 0; }
+.btl-dp-oppname { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-family: 'Do Hyeon','Pretendard',sans-serif; font-size: 18px; color: #fff; }
+.btl-dp-oppsub { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+.btl-dp-close {
+  width: 32px; height: 32px; border-radius: 999px; flex-shrink: 0;
+  border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.08);
+  color: #e2e8f0; font-size: 20px; line-height: 1; cursor: pointer;
+}
+.btl-dp-body { display: flex; flex-direction: column; gap: 8px; }
+.btl-dp-step { font-size: 12.5px; font-weight: 800; color: #fde68a; }
+.btl-dp-slots-title { font-size: 11.5px; font-weight: 700; color: #94a3b8; margin-top: 2px; }
+.btl-dp-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 168px; overflow-y: auto; }
+.btl-dp-slot {
+  display: flex; align-items: center; gap: 6px; padding: 8px 9px; border-radius: 12px; text-align: left;
+  border: 1px solid rgba(148,163,184,.3); background: rgba(30,41,59,.78); color: #f1f5f9; cursor: pointer;
+}
+.btl-dp-slot:active { transform: scale(.98); border-color: #fde68a; }
+.btl-dp-slot-no { font-size: 10px; font-weight: 800; color: #fde68a; background: rgba(253,224,71,.14); border-radius: 6px; padding: 2px 5px; flex-shrink: 0; }
+.btl-dp-slot-name { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.btl-dp-slot-cnt { font-size: 10.5px; color: #94a3b8; flex-shrink: 0; }
+.btl-dp-empty { margin: 2px 0; font-size: 11.5px; color: #94a3b8; line-height: 1.4; }
+.btl-dp-start { margin-top: 2px; }
 `;
 
   function injectStyle() {
