@@ -2092,22 +2092,20 @@
 
     var heroSwordSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f5d988" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>';
     return '<div class="btl-lobby">' +
-      '<div class="btl-compact-head">' +
+      '<div class="btl-top-strip">' +
+        '<span class="btl-ts-ai">AI</span>' +
+        '<span class="btl-ts-stat"><b>' + stats.wins + '승 ' + stats.losses + '패</b></span>' +
+        '<span class="btl-ts-stat">연승 <b class="' + (stats.streak > 0 ? 'is-hot' : '') + '">' + stats.streak + '</b></span>' +
+        '<span class="btl-ts-stat">최고 <b>' + Math.max(stats.best, stats.streak) + '</b></span>' +
+      '</div>' +
+      '<div class="btl-title-row">' +
         '<div class="btl-compact-left">' +
           '<span class="btl-compact-ico">' + heroSwordSvg + '</span>' +
           '<h2 class="btl-compact-title">AI 배틀</h2>' +
         '</div>' +
-        '<div class="btl-compact-right">' +
-          '<div class="btl-mode-mini">' +
-            '<button type="button" class="btl-mm-btn is-ai is-on" data-act="noop">AI</button>' +
-            '<button type="button" class="btl-mm-btn is-multi" id="btl-mode-multi" data-act="open-multi">멀티</button>' +
-          '</div>' +
-          '<div class="btl-stat-mini">' +
-            '<span><b>' + stats.wins + '승 ' + stats.losses + '패</b></span>' +
-            '<span>연승 <b class="' + (stats.streak > 0 ? 'is-hot' : '') + '">' + stats.streak + '</b></span>' +
-            '<span>최고 <b>' + Math.max(stats.best, stats.streak) + '</b></span>' +
-          '</div>' +
-        '</div>' +
+        '<button type="button" class="btl-multi-mid" id="btl-mode-multi" data-act="open-multi">' +
+          '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/></svg>' +
+          '멀티</button>' +
       '</div>' +
       '<div class="btl-opps-title">도전할 상대를 선택하세요 <span class="btl-opps-hint">· 누르면 덱 선택</span></div>' +
       '<div class="btl-opps">' + oppHTML + '</div>' +
@@ -4594,36 +4592,42 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
 .btl-screen svg.tcg-art-fallback[style*="display: none"],
 .btl-overlay svg.tcg-art-fallback[style*="display:none"],
 .btl-overlay svg.tcg-art-fallback[style*="display: none"] { display: none !important; }
-/* v1.7: 우측 상단 압축 헤더 + 상대 선택 후 덱 선택 모달 */
-.btl-compact-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+/* v1.7.1: 진짜 맨 위 맨 우측 (AI · 전적 · 연승 · 최고) + AI 배틀 줄 맨 오른쪽 중간 크기 멀티 버튼 */
+.btl-top-strip {
+  display: flex; align-items: center; justify-content: flex-end; gap: 5px;
+  margin: -2px 0 4px; width: 100%; flex-wrap: nowrap;
+}
+.btl-ts-ai {
+  height: 20px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center;
+  font-family: 'Do Hyeon','Pretendard',sans-serif; font-size: 10.5px; line-height: 1;
+  border: 1px solid #93c5fd; background: linear-gradient(180deg,#2563eb,#1d4ed8); color: #fff; white-space: nowrap;
+}
+.btl-ts-stat {
+  height: 20px; padding: 0 6px; border-radius: 999px; display: inline-flex; align-items: center; gap: 2px;
+  font-size: 10px; line-height: 1; color: #cbd5e1;
+  background: rgba(15,23,42,.85); border: 1px solid rgba(148,163,184,.28); white-space: nowrap;
+}
+.btl-ts-stat b { color: #f8fafc; font-weight: 800; }
+.btl-ts-stat b.is-hot { color: #fbbf24; }
+.btl-title-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 2px 2px 6px; margin-bottom: 2px;
 }
-.btl-compact-left { display: flex; align-items: center; gap: 6px; min-width: 0; padding-top: 4px; }
+.btl-compact-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .btl-compact-ico {
-  width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
   background: rgba(245,217,136,.14); border: 1px solid rgba(245,217,136,.38); flex-shrink: 0;
 }
-.btl-compact-title { margin: 0; font-family: 'Do Hyeon','Pretendard',sans-serif; font-size: 18px; color: #f8fafc; letter-spacing: .01em; white-space: nowrap; }
-.btl-compact-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; flex-shrink: 0; }
-.btl-mode-mini { display: inline-flex; align-items: center; gap: 4px; }
-.btl-mm-btn {
-  height: 24px; padding: 0 10px; border-radius: 999px; font-family: 'Do Hyeon','Pretendard',sans-serif;
-  font-size: 11px; line-height: 1; cursor: pointer; white-space: nowrap;
+.btl-compact-title { margin: 0; font-family: 'Do Hyeon','Pretendard',sans-serif; font-size: 20px; color: #f8fafc; letter-spacing: .01em; white-space: nowrap; }
+.btl-multi-mid {
+  margin-left: auto; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 36px; padding: 0 16px; border-radius: 12px;
+  border: 1.5px solid #fde68a; background: linear-gradient(180deg,#f59e0b,#d97706);
+  color: #1f1302; font-family: 'Do Hyeon','Pretendard',sans-serif; font-size: 14px;
+  box-shadow: 0 3px 0 #78350f; cursor: pointer; white-space: nowrap;
 }
-.btl-mm-btn.is-ai {
-  border: 1.5px solid #93c5fd; background: linear-gradient(180deg,#2563eb,#1d4ed8); color: #fff;
-}
-.btl-mm-btn.is-multi {
-  border: 1.5px solid #fde68a; background: linear-gradient(180deg,#f59e0b,#d97706); color: #1f1302;
-}
-.btl-stat-mini {
-  display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap;
-  padding: 3px 8px; border-radius: 999px; font-size: 10.5px; color: #cbd5e1;
-  background: rgba(15,23,42,.82); border: 1px solid rgba(148,163,184,.28); white-space: nowrap;
-}
-.btl-stat-mini b { color: #f8fafc; font-weight: 800; }
-.btl-stat-mini b.is-hot { color: #fbbf24; }
+.btl-multi-mid:active { transform: translateY(1px); box-shadow: 0 2px 0 #78350f; }
 .btl-opps-hint { font-size: 11px; font-weight: 600; color: #94a3b8; }
 .btl-dp-overlay { background: rgba(5,10,22,.78) !important; backdrop-filter: blur(4px); }
 .btl-dp-modal {
