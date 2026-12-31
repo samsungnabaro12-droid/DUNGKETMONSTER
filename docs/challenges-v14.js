@@ -218,7 +218,6 @@
     var packsOpened = Math.floor(num(stats.packsOpened, 0));
     var coins = Math.floor(num(cur.coins, 0));
     var tickets = Math.floor(num(cur.tickets, 0));
-    var dust = Math.floor(num(cur.dust, 0));
 
     return {
       totalCardDefs: totalCardDefs,
@@ -262,8 +261,7 @@
       bestStreak: bestStreak,
       packsOpened: packsOpened,
       coins: coins,
-      tickets: tickets,
-      dust: dust
+      tickets: tickets
     };
   }
 
@@ -280,8 +278,7 @@
         target: target,
         reward: {
           coins: rwCoins || 0,
-          tickets: rwTickets || 0,
-          dust: rwDust || 0
+          tickets: rwTickets || 0
         },
         getVal: getVal
       });
@@ -486,7 +483,7 @@
             completed: !!d.completed,
             claimed: !!d.claimed,
             claimable: !!d.claimable,
-            reward: d.reward || { coins: 0, tickets: 0, dust: 0 }
+            reward: d.reward || { coins: 0, tickets: 0 }
           });
         }
       } catch (e) {}
@@ -523,7 +520,6 @@
     var parts = [];
     if (rw.coins > 0) parts.push('<span class="reward-chip">🪙 ' + fmtNum(rw.coins) + '</span>');
     if (rw.tickets > 0) parts.push('<span class="reward-chip">🎟️ ' + fmtNum(rw.tickets) + '</span>');
-    if (rw.dust > 0) parts.push('<span class="reward-chip">💠 ' + fmtNum(rw.dust) + '</span>');
     return parts.join('');
   }
 
@@ -532,8 +528,7 @@
     if (gs && typeof gs.addCurrency === 'function') {
       gs.addCurrency({
         coins: num(rw.coins, 0),
-        tickets: num(rw.tickets, 0),
-        dust: num(rw.dust, 0)
+        tickets: num(rw.tickets, 0)
       });
     }
   }
@@ -565,7 +560,7 @@
     var rows = buildRows(true);
     var map = loadClaimed();
     var count = 0;
-    var tot = { coins: 0, tickets: 0, dust: 0 };
+    var tot = { coins: 0, tickets: 0 };
 
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
@@ -577,7 +572,6 @@
             count++;
             tot.coins += num(res.reward && res.reward.coins, 0);
             tot.tickets += num(res.reward && res.reward.tickets, 0);
-            tot.dust += num(res.reward && res.reward.dust, 0);
           }
         }
       } else if (!map[r.id]) {
@@ -586,7 +580,6 @@
         count++;
         tot.coins += num(r.reward.coins, 0);
         tot.tickets += num(r.reward.tickets, 0);
-        tot.dust += num(r.reward.dust, 0);
       }
     }
     saveClaimed(map);

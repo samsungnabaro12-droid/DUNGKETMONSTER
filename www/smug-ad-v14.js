@@ -118,9 +118,29 @@
     '아직도 게임 안 끄네? 내 팬인증 완료!'
   ];
 
+  /* v1.6.25: 상황별 거만/감탄 훈수 대사 (배틀 패배 · CROWN 뽑기 성공) */
+  var DEFEAT_VOICES = [
+    { src: 'assets/voice/smug_37.mp3', text: '야, 졌다고 기죽지 마라. 어차피 나 같은 상대는 아직 무리였어.' },
+    { src: 'assets/voice/smug_38.mp3', text: '패배? 괜찮아. 다음 판엔 내 말 좀 더 들어. 그럼 이길 수도 있지.' },
+    { src: 'assets/voice/smug_39.mp3', text: '에이, 이 정도로 지면 어떡해. 그래도 포기하지 않는 모습은 보기 좋다?' },
+    { src: 'assets/voice/smug_40.mp3', text: '졌네. 흠, 뭐… 나도 처음엔 가끔 졌었지. 아마. 아마도.' }
+  ];
+  var CROWN_VOICES = [
+    { src: 'assets/voice/smug_33.mp3', text: '와! 크라운?! 인정. 이건 좀 뽑아 줄 만하네. 내가 봐 줬으니까 된 거다?' },
+    { src: 'assets/voice/smug_34.mp3', text: '헐, 진짜 황금 크라운이 나왔다고? 축하해 준다. 고맙다고 해.' },
+    { src: 'assets/voice/smug_35.mp3', text: '크라운 뽑았네? 역시 내 훈수 들은 보람이 있다. 다음 것도 나한테 빌어.' },
+    { src: 'assets/voice/smug_36.mp3', text: '이런 걸 뽑다니, 오늘 운 다 썼겠다. 그래도 내가 축하해 줄게, 특별히.' }
+  ];
+  var SKIP_KEY = 'dk_smug_ad_skip_until_v1';
+
   var lastImgIdx = -1;
   var lastLineIdx = -1;
   var lastVoiceIdx = -1;
+  var lastDefeatIdx = -1;
+  var lastCrownIdx = -1;
+  var situationEl = null;
+  var situationAudio = null;
+  var situationTimer = null;
   var overlayEl = null;
   var voiceToastEl = null;
   var voiceAudio = null;
@@ -177,7 +197,20 @@
       '@keyframes smugVoiceIn{from{opacity:0;transform:translate(-50%,-18px) scale(.94)}to{opacity:1;transform:translate(-50%,0) scale(1)}}',
       '@keyframes smugVoicePulse{0%{box-shadow:0 0 0 0 rgba(255,216,102,.55)}70%{box-shadow:0 0 0 10px rgba(255,216,102,0)}100%{box-shadow:0 0 0 0 rgba(255,216,102,0)}}',
       '@keyframes smugAdFade{from{opacity:0}to{opacity:1}}',
-      '@keyframes smugAdPop{from{opacity:0;transform:scale(.82) rotate(-1.5deg)}to{opacity:1;transform:scale(1) rotate(0deg)}}'
+      '@keyframes smugAdPop{from{opacity:0;transform:scale(.82) rotate(-1.5deg)}to{opacity:1;transform:scale(1) rotate(0deg)}}',
+      /* v1.6.25: 상황별 훈수 토스트 (배틀 패배 · CROWN 성공) */
+      '.smug-situation-toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9996;width:min(400px,calc(100% - 24px));display:flex;align-items:center;gap:11px;padding:12px 13px;border-radius:18px;background:linear-gradient(135deg,rgba(19,28,62,.97) 0%,rgba(11,16,36,.98) 100%);color:#fff7d6;box-shadow:0 18px 44px rgba(0,0,0,.66),0 0 26px rgba(255,216,102,.28);border:1.8px solid #ffd866;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);animation:smugSitIn .28s cubic-bezier(.18,1.25,.35,1);}',
+      '.smug-situation-toast.is-defeat{border-color:#93c5fd;box-shadow:0 18px 44px rgba(0,0,0,.66),0 0 26px rgba(147,197,253,.3);}',
+      '.smug-situation-toast.is-crown{border-color:#fde047;background:linear-gradient(135deg,rgba(66,47,12,.97) 0%,rgba(24,16,4,.98) 100%);box-shadow:0 18px 48px rgba(0,0,0,.7),0 0 34px rgba(253,224,71,.5);}',
+      '.smug-situation-ico{flex:none;width:42px;height:42px;border-radius:999px;background:linear-gradient(180deg,#ffe488,#d4981e);color:#1b1203;display:grid;place-items:center;font-size:19px;font-weight:900;animation:smugVoicePulse 1.2s infinite;}',
+      '.smug-situation-toast.is-defeat .smug-situation-ico{background:linear-gradient(180deg,#dbeafe,#60a5fa);}',
+      '.smug-situation-copy{flex:1;min-width:0;}',
+      '.smug-situation-label{font-size:10.5px;font-weight:900;color:#ffd866;letter-spacing:.05em;margin-bottom:2px;}',
+      '.smug-situation-toast.is-defeat .smug-situation-label{color:#bfdbfe;}',
+      '.smug-situation-text{font-size:13.5px;font-weight:800;line-height:1.4;color:#fff8dc;word-break:keep-all;}',
+      '.smug-situation-actions{flex:none;display:flex;align-items:center;gap:4px;}',
+      '.smug-situation-x{width:28px;height:28px;border:none;border-radius:999px;background:rgba(255,255,255,.12);color:#dbe2f8;font-size:13px;font-weight:900;cursor:pointer;display:grid;place-items:center;}',
+      '@keyframes smugSitIn{from{opacity:0;transform:translate(-50%,22px) scale(.92)}to{opacity:1;transform:translate(-50%,0) scale(1)}}'
     ].join('\n');
     document.head.appendChild(style);
   }
@@ -300,8 +333,88 @@
     return '<img src="' + item.src + '" alt="' + item.tag + '">';
   }
 
+  /* v1.6.25: '광고 하루 안 보기 권' (상점에서 10,000코인 구매) — 오늘 자정까지 1분 기습 광고 차단 */
+  function getSkipUntil() {
+    try {
+      var raw = localStorage.getItem(SKIP_KEY);
+      var n = parseInt(raw, 10);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch (e) { return 0; }
+  }
+  function setSkipUntil(ts) {
+    var n = Math.max(0, Math.floor(Number(ts) || 0));
+    try { if (n > 0) localStorage.setItem(SKIP_KEY, String(n)); else localStorage.removeItem(SKIP_KEY); } catch (e) {}
+    return n;
+  }
+  function clearSkip() {
+    try { localStorage.removeItem(SKIP_KEY); } catch (e) {}
+    return 0;
+  }
+  function isSkipped() {
+    return getSkipUntil() > Date.now();
+  }
+
+  function closeSituation() {
+    if (situationTimer) { try { clearTimeout(situationTimer); } catch (e) {} situationTimer = null; }
+    if (situationAudio) { try { situationAudio.pause(); } catch (e) {} situationAudio = null; }
+    if (situationEl && situationEl.parentNode) { try { situationEl.parentNode.removeChild(situationEl); } catch (e) {} }
+    situationEl = null;
+  }
+
+  /* 상황별 대사 풀: kind = 'defeat' (배틀 패배) | 'crown' (CROWN 뽑기 성공) */
+  function playSituation(kind) {
+    injectStyles();
+    closeSituation();
+    var isCrown = kind === 'crown';
+    var pick = isCrown ? pickNext(CROWN_VOICES, lastCrownIdx) : pickNext(DEFEAT_VOICES, lastDefeatIdx);
+    if (isCrown) lastCrownIdx = pick.idx; else lastDefeatIdx = pick.idx;
+    var item = pick.item;
+    if (!item) return false;
+
+    var el = document.createElement('div');
+    el.id = 'smug-situation-toast';
+    el.className = 'smug-situation-toast ' + (isCrown ? 'is-crown' : 'is-defeat');
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML =
+      '<div class="smug-situation-ico" aria-hidden="true">' + (isCrown ? '👑' : '💬') + '</div>' +
+      '<div class="smug-situation-copy">' +
+        '<div class="smug-situation-label">' + (isCrown ? '정태겸 AI 감탄 · CROWN 성공!' : '정태겸 AI 훈수 · 배틀 패배') + '</div>' +
+        '<div class="smug-situation-text">“' + item.text + '”</div>' +
+      '</div>' +
+      '<div class="smug-situation-actions">' +
+        '<button type="button" class="smug-voice-btn" data-sit-play style="display:none">듣기</button>' +
+        '<button type="button" class="smug-situation-x" data-sit-close aria-label="닫기">✕</button>' +
+      '</div>';
+
+    var playBtn = el.querySelector('[data-sit-play]');
+    var audio = new Audio(item.src);
+    audio.volume = 0.95;
+    situationAudio = audio;
+    function startAudio() {
+      var p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () { if (playBtn) playBtn.style.display = 'none'; })
+          .catch(function () { if (playBtn) playBtn.style.display = 'inline-flex'; });
+      }
+    }
+    audio.addEventListener('ended', function () {
+      situationTimer = setTimeout(function () { if (situationEl === el) closeSituation(); }, 1500);
+    });
+    el.addEventListener('click', function (ev) {
+      if (ev.target && ev.target.closest && ev.target.closest('[data-sit-close]')) { closeSituation(); }
+      else if (ev.target && ev.target.closest && ev.target.closest('[data-sit-play]')) { startAudio(); }
+    });
+    document.body.appendChild(el);
+    situationEl = el;
+    startAudio();
+    situationTimer = setTimeout(function () { if (situationEl === el) closeSituation(); }, 14000);
+    return true;
+  }
+
   function showAd(force) {
     if (!force && isTitleVisible()) return false;
+    if (!force && isSkipped()) return false;
     if (overlayEl) return false;
     injectStyles();
 
@@ -377,12 +490,21 @@
   window.SmugAdV14 = {
     showNow: function () { return showAd(true); },
     playVoiceNow: function () { return playVoiceCoach(true); },
+    playSituation: function (kind) { return playSituation(kind); },
     close: closeAd,
     closeVoice: closeVoiceToast,
+    closeSituation: closeSituation,
     next: function () { closeAd(); return showAd(true); },
     lines: LINES.slice(),
     images: IMAGES.slice(),
     voices: VOICES.slice(),
+    defeatVoices: DEFEAT_VOICES.slice(),
+    crownVoices: CROWN_VOICES.slice(),
+    skipKey: SKIP_KEY,
+    getSkipUntil: getSkipUntil,
+    setSkipUntil: setSkipUntil,
+    clearSkip: clearSkip,
+    isSkipped: isSkipped,
     intervalMs: INTERVAL_MS,
     voiceDelayMs: VOICE_DELAY_MS
   };

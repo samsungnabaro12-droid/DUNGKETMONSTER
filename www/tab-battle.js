@@ -351,10 +351,10 @@
   }
 
   var FALLBACK_OPPS = [
-    { id: 'rookie', name: '신입 트레이너', emoji: '', title: '입문', element: 'grass', difficulty: 1, rewards: { coins: 60, tickets: 0, dust: 20 }, deckIds: [] },
-    { id: 'tactician', name: '전술가', emoji: '', title: '중급', element: 'water', difficulty: 2, rewards: { coins: 100, tickets: 1, dust: 30 }, deckIds: [] },
-    { id: 'ace', name: '에이스', emoji: '', title: '고급', element: 'fire', difficulty: 3, rewards: { coins: 160, tickets: 1, dust: 50 }, deckIds: [] },
-    { id: 'champion', name: '챔피언', emoji: '', title: '챔피언', element: 'lightning', difficulty: 4, rewards: { coins: 250, tickets: 2, dust: 90 }, deckIds: [] }
+    { id: 'rookie', name: '신입 트레이너', emoji: '', title: '입문', element: 'grass', difficulty: 1, rewards: { coins: 60, tickets: 0 }, deckIds: [] },
+    { id: 'tactician', name: '전술가', emoji: '', title: '중급', element: 'water', difficulty: 2, rewards: { coins: 100, tickets: 1 }, deckIds: [] },
+    { id: 'ace', name: '에이스', emoji: '', title: '고급', element: 'fire', difficulty: 3, rewards: { coins: 160, tickets: 1 }, deckIds: [] },
+    { id: 'champion', name: '챔피언', emoji: '', title: '챔피언', element: 'lightning', difficulty: 4, rewards: { coins: 250, tickets: 2 }, deckIds: [] }
   ];
 
   function getOpponents() {
@@ -1621,6 +1621,7 @@
         heavy: heavyHit,
         big: isBig,
         critFlash: isCrit || isBig,
+        screenFlash: dmg.weak ? 'weak' : (isBig ? 'big' : null),
         atkFx: { uid: def.uid, element: atkEl },
         boardShake: (isBig || isCrit || willKO) ? 'heavy' : null,
         shieldBlockSide: sideRes.benchBlocked ? victimKey : null,
@@ -1665,6 +1666,7 @@
       ko: victim.uid,
       boardShake: 'heavy',
       critFlash: true,
+      screenFlash: 'ko',
       koBanner: { text: isEx ? 'EX KO!' : 'KO!', pts: pts, isEx: isEx, who: attackerIsPlayer ? 'player' : 'ai', score: projPts },
       popups: [{ uid: victim.uid, text: isEx ? 'EX KO!' : 'KO!', kind: 'ko' }]
     };
@@ -1911,6 +1913,17 @@
     S.screen = 'result';
     audio(won ? 'win' : 'lose');
     paint();
+    // v1.6.25: 패배 시 정태겸 AI 전용 훈수 대사 + 음성 팝업
+    if (!won) {
+      setTimeout(function () {
+        if (S.screen !== 'result' || !S.result || S.result.won) return;
+        try {
+          if (window.SmugAdV14 && typeof window.SmugAdV14.playSituation === 'function') {
+            window.SmugAdV14.playSituation('defeat');
+          }
+        } catch (e) {}
+      }, 700);
+    }
   }
 
   function doSurrender() {
@@ -2550,6 +2563,7 @@
 
       (fxNow && fxNow.koBanner ? koBannerHTML(fxNow.koBanner) : '') +
       (fxNow && fxNow.critFlash ? '<span class="btl-critflash" aria-hidden="true"></span>' : '') +
+      (fxNow && fxNow.screenFlash ? '<span class="btl-screenflash btl-screenflash--' + fxNow.screenFlash + '" aria-hidden="true"></span>' : '') +
       '</div>';
   }
 
@@ -2732,6 +2746,7 @@
       rewardsHtml = '<div class="btl-rewards"><div class="btl-noreward">이번 배틀은 보상이 없어요. 덱을 다듬어 다시 도전해 보세요!</div></div>';
     }
     return '<div class="btl-result ' + (won ? 'is-win' : 'is-lose') + '">' +
+      (won ? '<div class="btl-result-winflash" aria-hidden="true"></div>' : '<div class="btl-result-vignette" aria-hidden="true"></div>') +
       '<div class="btl-result-burst">' + (won ? '' : '') + '</div>' +
       '<h2 class="btl-result-title">' + (won ? '승리!' : '패배...') + '</h2>' +
       '<p class="btl-result-reason">' + esc(r.reason || '') + '</p>' +
@@ -2865,6 +2880,7 @@
     fx.heavy = false;
     fx.big = false;
     fx.critFlash = false;
+    fx.screenFlash = null;
     fx.atkFx = null;
     fx.atkAura = null;
     fx.shieldBlockSide = null;
@@ -3530,7 +3546,13 @@
 .btl-conf-burst.is-round { border-radius: 50%; }
 @keyframes btlConfFall { 0% { opacity: 0; transform: translate3d(0, -20px, 0) rotate(0deg) scale(.6); } 8% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translate3d(var(--dx, 0px), 470px, 0) rotate(var(--rot, 540deg)) scale(1); } }
 @keyframes btlConfBurst { 0% { opacity: 0; transform: translate(0, 0) scale(.4) rotate(0deg); } 15% { opacity: 1; } 70% { opacity: 1; transform: translate(var(--bx, 60px), var(--by, -40px)) scale(1.15) rotate(140deg); } 100% { opacity: 0; transform: translate(var(--bx, 60px), 70px) scale(.7) rotate(260deg); } }
-.btl-result.is-lose { background: radial-gradient(120% 80% at 50% 0%, rgba(148,163,184,.18), transparent 60%), var(--btl-surface); }
+.btl-result.is-lose { background: radial-gradient(120% 80% at 50% 0%, rgba(148,163,184,.18), transparent 60%), var(--btl-surface); animation: btl-rise .35s ease-out, btlLoseShake .7s .1s cubic-bezier(.36,.07,.19,.97); }
+/* v1.6.25: 승리 황금 플래시 · 패배 비네트 흔들림 */
+.btl-result-winflash { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(circle at 50% 16%, rgba(255,238,160,.9) 0%, rgba(255,200,80,.38) 32%, rgba(255,200,80,0) 72%); animation: btlWinFlash 1.15s ease-out forwards; }
+@keyframes btlWinFlash { 0% { opacity: 0; } 16% { opacity: 1; } 100% { opacity: 0; } }
+.btl-result-vignette { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 36%, rgba(12,12,24,.55) 72%, rgba(70,12,24,.85) 100%); animation: btlLoseVig 1.7s ease-out forwards; }
+@keyframes btlLoseVig { 0% { opacity: 0; } 28% { opacity: 1; } 100% { opacity: .9; } }
+@keyframes btlLoseShake { 0%, 100% { transform: translate3d(0, 0, 0); } 15% { transform: translate3d(-8px, 3px, 0) rotate(-.5deg); } 32% { transform: translate3d(7px, -3px, 0) rotate(.5deg); } 50% { transform: translate3d(-5px, 2px, 0); } 68% { transform: translate3d(4px, -2px, 0); } 85% { transform: translate3d(-2px, 1px, 0); } }
 @keyframes btl-rise { from { transform: translateY(14px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
 .btl-result-burst { font-size: 64px; line-height: 1; filter: drop-shadow(0 6px 16px rgba(251,191,36,.45)); animation: btl-pop .5s cubic-bezier(.2,1.6,.4,1); }
 @keyframes btl-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
@@ -3857,6 +3879,12 @@
 
 /* critical / big-hit arena flash */
 .btl-critflash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; pointer-events: none; z-index: 14; background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.95) 0%, rgba(255,241,160,.72) 32%, rgba(251,146,60,.38) 56%, rgba(251,146,60,0) 80%); mix-blend-mode: screen; animation: btlCritFlash .52s ease-out forwards; }
+/* v1.6.25: 큰 데미지 / 약점 / 기절 순간 짧은 화면 플래시 */
+.btl-screenflash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; pointer-events: none; z-index: 15; mix-blend-mode: screen; animation: btlScreenFlash .5s ease-out forwards; }
+.btl-screenflash--weak { background: radial-gradient(circle at 50% 50%, rgba(255,224,130,.95) 0%, rgba(255,120,60,.55) 38%, rgba(255,60,40,0) 78%); }
+.btl-screenflash--big { background: radial-gradient(circle at 50% 48%, rgba(255,255,255,.9) 0%, rgba(160,220,255,.45) 34%, rgba(120,180,255,0) 76%); }
+.btl-screenflash--ko { background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.95) 0%, rgba(255,224,120,.6) 30%, rgba(251,146,60,.35) 56%, rgba(251,146,60,0) 82%); }
+@keyframes btlScreenFlash { 0% { opacity: 0; } 10% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes btlCritFlash { 0% { opacity: 0; } 10% { opacity: .95; } 100% { opacity: 0; } }
 
 /* attacker elemental aura */

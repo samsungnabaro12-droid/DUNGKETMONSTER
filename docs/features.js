@@ -46,7 +46,7 @@
     spark: '<path d="M12 3.4l2.1 6.5 6.5 2.1-6.5 2.1L12 20.6l-2.1-6.5L3.4 12l6.5-2.1z"/>',
     book: '<path d="M12 6.6C10.6 5.4 8.4 4.9 4.8 5.1v12.7c3.6-.2 5.8.3 7.2 1.5 1.4-1.2 3.6-1.7 7.2-1.5V5.1c-3.6-.2-5.8.3-7.2 1.5z"/><path d="M12 6.6v12.7"/>',
     ticket: '<path d="M3.6 8.4A1.4 1.4 0 0 1 5 7h14a1.4 1.4 0 0 1 1.4 1.4v2a1.7 1.7 0 0 0 0 3.2v2A1.4 1.4 0 0 1 19 17H5a1.4 1.4 0 0 1-1.4-1.4v-2a1.7 1.7 0 0 0 0-3.2z"/>',
-    dust: '<path d="M12 3.4l2.1 6.5 6.5 2.1-6.5 2.1L12 20.6l-2.1-6.5L3.4 12l6.5-2.1z"/>',
+    coin: '<circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="3.2"/>',
     lock: '<rect x="5.5" y="10.5" width="13" height="10" rx="2"/><path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7"/>',
     clock: '<circle cx="12" cy="12" r="8.4"/><path d="M12 7.6v4.7l3.1 1.9"/>',
     tag: '<path d="M4 4.8h7.2l8.4 8.4-6.4 6.4L4.8 11.2z"/><circle cx="8.2" cy="8.9" r="1.3"/>',
@@ -87,14 +87,15 @@
     80: { tickets: 5 },
     100: { tickets: 10 }
   };
+  /* v1.6.25: 가루 화폐 삭제에 맞춰 출석 보상을 티켓 · 코인으로 정리 */
   var CHECKIN_REWARD_FALLBACK = {
-    1: { tickets: 1, dust: 0 },
-    2: { tickets: 0, dust: 100 },
-    3: { tickets: 1, dust: 150 },
-    4: { tickets: 0, dust: 250 },
-    5: { tickets: 2, dust: 0 },
-    6: { tickets: 0, dust: 400 },
-    7: { tickets: 5, dust: 1000 }
+    1: { tickets: 1, coins: 0 },
+    2: { tickets: 0, coins: 2000 },
+    3: { tickets: 1, coins: 0 },
+    4: { tickets: 0, coins: 5000 },
+    5: { tickets: 2, coins: 0 },
+    6: { tickets: 0, coins: 8000 },
+    7: { tickets: 5, coins: 10000 }
   };
 
   var TITLES = [
@@ -261,7 +262,7 @@
     for (var k in DEX_REWARD_FALLBACK) {
       if (Object.prototype.hasOwnProperty.call(DEX_REWARD_FALLBACK, k)) {
         var rw = DEX_REWARD_FALLBACK[k] || {};
-        out[k] = { tickets: Number(rw.tickets) || 0, dust: Number(rw.dust) || 0 };
+        out[k] = { tickets: Number(rw.tickets) || 0, coins: Number(rw.coins) || 0 };
       }
     }
     return out;
@@ -270,19 +271,19 @@
   // 로컬 출석 보상 지급: GameState.addCurrency 우선, 없으면 ep_currency 를 직접 갱신
   function grantLocalReward(rw) {
     var addTickets = Number(rw && rw.tickets) || 0;
-    var addDust = Number(rw && rw.dust) || 0;
-    if (addTickets <= 0 && addDust <= 0) return false;
+    var addCoins = Number(rw && rw.coins) || 0;
+    if (addTickets <= 0 && addCoins <= 0) return false;
     try {
       if (window.GameState && typeof window.GameState.addCurrency === 'function') {
-        window.GameState.addCurrency({ tickets: addTickets, dust: addDust });
+        window.GameState.addCurrency({ tickets: addTickets, coins: addCoins });
         return true;
       }
     } catch (e) {}
     try {
       var cur = readLocalJSON('ep_currency', null);
-      if (!cur || typeof cur !== 'object') cur = { coins: 0, tickets: 0, dust: 0 };
+      if (!cur || typeof cur !== 'object') cur = { coins: 0, tickets: 0 };
       cur.tickets = Math.max(0, (Number(cur.tickets) || 0) + addTickets);
-      cur.dust = Math.max(0, (Number(cur.dust) || 0) + addDust);
+      cur.coins = Math.max(0, (Number(cur.coins) || 0) + addCoins);
       writeLocalJSON('ep_currency', cur);
       try { window.dispatchEvent(new CustomEvent('ep:currency', { detail: cur })); } catch (e2) {}
       return true;
@@ -293,8 +294,8 @@
   function localCheckinBoard(claimedMax) {
     var board = [];
     for (var d = 1; d <= 7; d++) {
-      var rw = CHECKIN_REWARD_FALLBACK[d] || { tickets: 0, dust: 0 };
-      board.push({ day: d, tickets: Number(rw.tickets) || 0, dust: Number(rw.dust) || 0, claimed: d <= claimedMax });
+      var rw = CHECKIN_REWARD_FALLBACK[d] || { tickets: 0, coins: 0 };
+      board.push({ day: d, tickets: Number(rw.tickets) || 0, coins: Number(rw.coins) || 0, claimed: d <= claimedMax });
     }
     return board;
   }
@@ -448,8 +449,8 @@
       if (dexUnique < dexNeed) {
         return { ok: false, error: '도감 ' + milestone + '%를 아직 달성하지 못했어요. (' + dexUnique + '/' + dexTotal + '종)', claimed: dexClaimed, local: true };
       }
-      var dexRwRaw = DEX_REWARD_FALLBACK[milestone] || { tickets: 0, dust: 0 };
-      var dexReward = { tickets: Number(dexRwRaw.tickets) || 0, dust: Number(dexRwRaw.dust) || 0 };
+      var dexRwRaw = DEX_REWARD_FALLBACK[milestone] || { tickets: 0, coins: 0 };
+      var dexReward = { tickets: Number(dexRwRaw.tickets) || 0, coins: Number(dexRwRaw.coins) || 0 };
       dexClaimed.push(milestone);
       dexClaimed.sort(function (a, b) { return a - b; });
       writeLocalJSON(LOCAL_DEX_CLAIMED_KEY, dexClaimed);
@@ -479,8 +480,8 @@
       var ciContinued = String(ciPrev.lastDate || '') === ciYest && prevCycle > 0;
       var claimedDay = ciContinued ? (prevCycle >= 7 ? 1 : prevCycle + 1) : 1;
       var newStreak = (ciContinued ? prevStreak : 0) + 1;
-      var ciRwRaw = CHECKIN_REWARD_FALLBACK[claimedDay] || { tickets: 0, dust: 0 };
-      var ciReward = { tickets: Number(ciRwRaw.tickets) || 0, dust: Number(ciRwRaw.dust) || 0 };
+      var ciRwRaw = CHECKIN_REWARD_FALLBACK[claimedDay] || { tickets: 0, coins: 0 };
+      var ciReward = { tickets: Number(ciRwRaw.tickets) || 0, coins: Number(ciRwRaw.coins) || 0 };
       var ciNext = {
         lastDate: ciToday,
         cycleDay: claimedDay,
@@ -757,7 +758,7 @@
     lastColSig = collectionSig(s0 ? s0.collection : {});
     gs.onChange(function () {
       // 컬렉션(보유 카드)이 실제로 바뀔 때만 "로컬 변경"으로 기록한다.
-      // 코인/가루/전적 변경이 교환·원더 픽 동기화 판단을 방해하지 않도록.
+      // 코인/티켓/전적 변경이 교환·원더 픽 동기화 판단을 방해하지 않도록.
       var s = snap();
       var sig = collectionSig(s ? s.collection : {});
       if (sig !== lastColSig) {
@@ -1134,21 +1135,28 @@
       '.epf-ci-banner-txt{flex:1;min-width:0;}',
       '.epf-ci-banner b{display:block;font-family:\'Do Hyeon\',\'Pretendard\',sans-serif;font-weight:400;font-size:15px;color:#f8ebc8;line-height:1.25;}',
       '.epf-ci-banner small{display:block;margin-top:2px;font-size:11px;color:#93a3c2;line-height:1.35;}',
-      '.epf-ci-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}',
-      '.epf-ci{border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(12,19,35,.62);padding:7px 5px;text-align:center;min-width:0;position:relative;overflow:hidden;}',
-      '.epf-ci-day{display:block;font-size:10.5px;color:#8fa3c7;letter-spacing:.06em;font-family:\'Barlow Condensed\',\'Pretendard\',sans-serif;line-height:1;}',
-      '.epf-ci-ico{margin:5px auto 4px;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:#8899bb;}',
-      '.epf-ci-ico svg{width:16px;height:16px;}',
-      '.epf-ci-rw{display:block;font-size:10.5px;line-height:1.3;color:#dbe5f7;font-weight:700;}',
-      '.epf-ci.is-claimed{border-color:rgba(229,193,108,.35);background:rgba(30,40,64,.55);}',
-      '.epf-ci.is-claimed .epf-ci-ico{color:#1b1304;border-color:rgba(229,193,108,.6);background:linear-gradient(180deg,#cbb27a,#8a6a2a);}',
-      '.epf-ci.is-claimed .epf-ci-rw{color:#93a3c2;}',
-      '.epf-ci.is-today{border-color:#ffe07d;background:linear-gradient(180deg,rgba(80,62,20,.62),rgba(20,16,10,.7));box-shadow:0 0 0 2px rgba(255,210,90,.25),0 0 16px rgba(255,210,90,.3);}',
-      '.epf-ci.is-today .epf-ci-ico{color:#1b1304;border-color:#fff2b8;background:linear-gradient(180deg,#ffe07d,#e5a933 55%,#c28014);}',
-      '.epf-ci.is-today .epf-ci-rw{color:#fff1c8;}',
+      /* v1.6.25: 7일 출석 보드 카드형 캘린더 그리드 + 출석 완료 스탬프 */
+      '.epf-ci-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}',
+      '.epf-ci{position:relative;overflow:hidden;border-radius:15px;border:1.5px solid rgba(255,255,255,.12);background:linear-gradient(180deg,rgba(28,39,66,.88),rgba(10,16,30,.88));padding:9px 6px 8px;text-align:center;min-width:0;min-height:106px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;box-shadow:0 4px 12px rgba(0,0,0,.28);}',
+      '.epf-ci::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,rgba(229,193,108,.55),rgba(125,211,252,.45));opacity:.6;}',
+      '.epf-ci-day{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#9db0d4;font-family:\'Barlow Condensed\',\'Pretendard\',sans-serif;line-height:1.3;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.07);white-space:nowrap;}',
+      '.epf-ci-ico{margin:2px auto 1px;width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#9db0d4;}',
+      '.epf-ci-ico svg{width:18px;height:18px;}',
+      '.epf-ci-rw{display:block;font-size:10.5px;line-height:1.25;color:#dbe5f7;font-weight:800;word-break:keep-all;}',
       '.epf-ci.is-day7{grid-column:span 2;}',
-      '.epf-ci-check{position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:#d4a84b;color:#1b1304;}',
-      '.epf-ci-check svg{width:10px;height:10px;}'
+      '.epf-ci.is-day7 .epf-ci-ico{width:42px;height:42px;}',
+      '.epf-ci.is-today{border-color:#ffe07d;background:linear-gradient(180deg,rgba(90,68,20,.78),rgba(24,18,8,.84));box-shadow:0 0 0 2px rgba(255,210,90,.3),0 0 18px rgba(255,210,90,.36);animation:epfTodayPulse 1.6s ease-in-out infinite;}',
+      '.epf-ci.is-today .epf-ci-ico{color:#1b1304;border-color:#fff2b8;background:linear-gradient(180deg,#ffe07d,#e5a933 55%,#c28014);}',
+      '.epf-ci.is-today .epf-ci-day{background:#ffe07d;color:#1b1304;}',
+      '.epf-ci.is-today .epf-ci-rw{color:#fff1c8;}',
+      '@keyframes epfTodayPulse{0%,100%{box-shadow:0 0 0 2px rgba(255,210,90,.28),0 0 14px rgba(255,210,90,.3)}50%{box-shadow:0 0 0 3px rgba(255,210,90,.5),0 0 24px rgba(255,210,90,.5)}}',
+      '.epf-ci.is-claimed{border-color:rgba(229,193,108,.42);background:linear-gradient(180deg,rgba(38,48,74,.72),rgba(14,20,36,.82));}',
+      '.epf-ci.is-claimed .epf-ci-ico{color:#1b1304;border-color:rgba(229,193,108,.65);background:linear-gradient(180deg,#d9c084,#9a7a34);}',
+      '.epf-ci.is-claimed .epf-ci-rw{color:#8f9fbd;}',
+      '.epf-ci-stamp{position:absolute;left:50%;top:54%;transform:translate(-50%,-50%) rotate(-12deg);display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border:2px solid #f87171;border-radius:8px;color:#f87171;font-family:\'Do Hyeon\',\'Pretendard\',sans-serif;font-size:12.5px;letter-spacing:.03em;background:rgba(34,10,14,.66);white-space:nowrap;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(248,113,113,.22),0 2px 8px rgba(0,0,0,.35);animation:epfStampIn .46s cubic-bezier(.2,1.5,.4,1) both;}',
+      '.epf-ci-stamp svg{width:10px;height:10px;}',
+      '.epf-ci.is-today.is-claimed .epf-ci-stamp{border-color:#34d399;color:#86efac;background:rgba(8,32,20,.68);box-shadow:inset 0 0 0 1px rgba(52,211,153,.28),0 2px 8px rgba(0,0,0,.35);}',
+      '@keyframes epfStampIn{0%{opacity:0;transform:translate(-50%,-50%) rotate(-12deg) scale(2.3)}60%{opacity:1;transform:translate(-50%,-50%) rotate(-12deg) scale(.92)}100%{opacity:1;transform:translate(-50%,-50%) rotate(-12deg) scale(1)}}'
     ].join('\n');
     var st = document.createElement('style');
     st.id = STYLE_ID;
@@ -2364,6 +2372,7 @@
     rw = rw || {};
     var parts = [];
     if (Number(rw.tickets) > 0) parts.push('티켓 ' + Number(rw.tickets));
+    if (Number(rw.coins) > 0) parts.push('코인 ' + Number(rw.coins).toLocaleString('ko-KR'));
     return parts.join(' + ') || '보상';
   }
 
@@ -2397,7 +2406,7 @@
     for (var i = 0; i < DEX_MILESTONES.length; i++) {
       var mile = DEX_MILESTONES[i];
       var need = Math.ceil((total * mile) / 100);
-      var reward = DEX_REWARD_FALLBACK[mile] || { tickets: 0, dust: 0 };
+      var reward = DEX_REWARD_FALLBACK[mile] || { tickets: 0, coins: 0 };
       var isClaimed = claimed.indexOf(mile) >= 0;
       var eligible = unique >= need;
       var cls = 'epf-ms' + (isClaimed ? ' is-claimed' : (eligible ? ' is-claimable' : ''));
@@ -2412,7 +2421,7 @@
       h += '<div class="' + cls + '">' +
         '<div class="epf-ms-pct">' + mile + '%</div>' +
         '<div class="epf-ms-main">' +
-          '<span class="epf-ms-reward">' + rewardChip('ticket', reward.tickets) + rewardChip('dust', reward.dust) + '</span>' +
+          '<span class="epf-ms-reward">' + rewardChip('ticket', reward.tickets) + '</span>' +
           '<span class="epf-ms-need">' + need + '종 보유 시 수령 · 현재 ' + unique + ' / ' + total + '종</span>' +
         '</div>' +
         btn +
@@ -2450,7 +2459,7 @@
       if (!res.local) {
         try {
           if (window.GameState && typeof window.GameState.addCurrency === 'function') {
-            window.GameState.addCurrency({ tickets: Number(rw.tickets) || 0, dust: Number(rw.dust) || 0 });
+            window.GameState.addCurrency({ tickets: Number(rw.tickets) || 0, coins: Number(rw.coins) || 0 });
           }
         } catch (e) {}
       }
@@ -2472,7 +2481,7 @@
   function fallbackBoard() {
     var board = [];
     for (var d = 1; d <= 7; d++) {
-      board.push({ day: d, tickets: CHECKIN_REWARD_FALLBACK[d].tickets, dust: CHECKIN_REWARD_FALLBACK[d].dust, claimed: false });
+      board.push({ day: d, tickets: CHECKIN_REWARD_FALLBACK[d].tickets, coins: CHECKIN_REWARD_FALLBACK[d].coins, claimed: false });
     }
     return board;
   }
@@ -2480,6 +2489,8 @@
   function checkinRewardText(b) {
     var t = Number(b.tickets) || 0;
     if (t > 0) return '티켓 ' + t;
+    var c = Number(b.coins) || 0;
+    if (c > 0) return '코인 +' + c.toLocaleString('ko-KR');
     return '보상';
   }
 
@@ -2506,18 +2517,21 @@
       (checked ? '' : '<button type="button" class="epf-btn epf-btn--gold epf-btn--sm" data-epf-act="checkin-claim"' + (ST.busy ? ' disabled' : '') + '>' + icon('check', 13) + '출석하기</button>') +
     '</div>';
 
-    h += '<div class="epf-ci-grid">';
+    h += '<div class="epf-ci-grid" role="list" aria-label="7일 출석 카드 보드">';
     for (var i = 0; i < board.length; i++) {
       var b = board[i];
       var day = Number(b.day) || (i + 1);
-      var isToday = !checked && day === claimDay;
-      var cls = 'epf-ci' + (b.claimed ? ' is-claimed' : '') + (isToday ? ' is-today' : '') + (day === 7 ? ' is-day7' : '');
-      var ic = b.claimed ? 'check' : (day === 7 ? 'gift' : ((Number(b.dust) || 0) > (Number(b.tickets) || 0) ? 'dust' : 'ticket'));
-      h += '<div class="' + cls + '">' +
-        '<span class="epf-ci-day">DAY ' + day + '</span>' +
-        '<span class="epf-ci-ico">' + icon(ic, 16) + '</span>' +
+      var isTodayCell = day === claimDay;
+      var cls = 'epf-ci' + (b.claimed ? ' is-claimed' : '') + (isTodayCell ? ' is-today' : '') + (day === 7 ? ' is-day7' : '');
+      var ic = b.claimed ? 'check' : (day === 7 ? 'gift' : (Number(b.tickets) > 0 ? 'ticket' : 'coin'));
+      var dayLabel = isTodayCell ? ('오늘 · DAY ' + day) : ('DAY ' + day);
+      h += '<div class="' + cls + '" role="listitem" aria-label="' + day + '일차 ' + esc(checkinRewardText(b)) + (b.claimed ? ' 출석 완료' : (isTodayCell ? ' 오늘 출석 대상' : '')) + '">' +
+        '<span class="epf-ci-day">' + dayLabel + '</span>' +
+        '<span class="epf-ci-ico">' + icon(ic, 17) + '</span>' +
         '<span class="epf-ci-rw">' + esc(checkinRewardText(b)) + '</span>' +
-        (b.claimed ? '<span class="epf-ci-check">' + icon('check', 10) + '</span>' : '') +
+        (b.claimed
+          ? '<span class="epf-ci-stamp" style="animation-delay:' + (i * 70) + 'ms">' + icon('check', 10) + '출석 완료</span>'
+          : '') +
       '</div>';
     }
     h += '</div>';
@@ -2552,7 +2566,7 @@
       if (!res.local) {
         try {
           if (window.GameState && typeof window.GameState.addCurrency === 'function') {
-            window.GameState.addCurrency({ tickets: Number(rw.tickets) || 0, dust: Number(rw.dust) || 0 });
+            window.GameState.addCurrency({ tickets: Number(rw.tickets) || 0, coins: Number(rw.coins) || 0 });
           }
         } catch (e) {}
       }

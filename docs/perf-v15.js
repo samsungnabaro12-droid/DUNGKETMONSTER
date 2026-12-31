@@ -109,6 +109,9 @@
       '  border-color: #4ade80; background: linear-gradient(135deg, #16a34a, #15803d); color: #fff;',
       '  box-shadow: 0 0 12px rgba(74, 222, 128, 0.35);',
       '}',
+      '.dks-set-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 9px; }',
+      '.dks-set-link { height: 44px; border-radius: 12px; border: 1.5px solid rgba(255, 226, 133, 0.5); background: linear-gradient(180deg, rgba(28, 41, 70, 0.92), rgba(13, 20, 38, 0.94)); color: #ffeab0; font-size: 13px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; }',
+      '.dks-set-link:active { transform: scale(0.96); }',
       '.dks-set-done {',
       '  width: 100%; height: 38px; margin-top: 4px; border-radius: 11px;',
       '  border: 1.5px solid rgba(247, 207, 95, 0.72);',
@@ -183,6 +186,10 @@
           '</div>' +
           '<button type="button" class="dks-set-toggle" id="dks-toggle-bgm" aria-pressed="true">ON</button>' +
         '</div>' +
+        '<div class="dks-set-links">' +
+          '<button type="button" class="dks-set-link" id="dks-set-todo">📋 오늘의 숙제</button>' +
+          '<button type="button" class="dks-set-link" id="dks-set-hof">🏆 명예의 전당</button>' +
+        '</div>' +
         '<button type="button" class="dks-set-done" id="dks-set-done">닫기</button>' +
       '</div>';
     document.body.appendChild(m);
@@ -191,6 +198,16 @@
     m.addEventListener('click', function (ev) { if (ev.target === m) close(); });
     m.querySelector('#dks-set-close').addEventListener('click', close);
     m.querySelector('#dks-set-done').addEventListener('click', close);
+    m.querySelector('#dks-set-todo').addEventListener('click', function () {
+      try { if (window.GameAudio && window.GameAudio.play) window.GameAudio.play('tap'); } catch (e) {}
+      close();
+      try { if (window.DungketExtras && window.DungketExtras.openTodo) window.DungketExtras.openTodo(); } catch (e) {}
+    });
+    m.querySelector('#dks-set-hof').addEventListener('click', function () {
+      try { if (window.GameAudio && window.GameAudio.play) window.GameAudio.play('tap'); } catch (e) {}
+      close();
+      try { if (window.DungketExtras && window.DungketExtras.openHall) window.DungketExtras.openHall(); } catch (e) {}
+    });
     document.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape' && !m.hidden) close();
     });

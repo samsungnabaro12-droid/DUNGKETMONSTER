@@ -4,10 +4,10 @@
  *   - 안전한 공개 계약: window.GameTabs.upgrade = { render(container), focusCard(cardId) }
  *   - 사용 글로벌: GAME_CONFIG, CARDS, CardArt, GameState, GameAudio, GameUI
  *   - 포함 기능:
- *       · 상단 보유 재화( 강화 가루 /  코인)
+ *       · 상단 보유 재화(코인)
  *       · 보유 몬스터 선택 리스트(가로 스트립 → 와이드에선 그리드), 등급순/레벨순 정렬
  *       · 선택 카드 강화 패널: 레벨별로 강해지는 플레어 글로우 프리뷰, Lv.X → Lv.X+1(MAX),
- *         HP/기술 데미지 비교(+10/+5), 가루·코인 비용(부족 시 빨간 강조),
+ *         HP/기술 데미지 비교(+10/+5), 중복 카드 + 코인 비용(부족 시 빨간 강조),
  *         큰 "강화하기" 버튼 + 반짝이 버스트/셰이크 연출 + upgrade 사운드 + 토스트
  *       · app.js의 "강화하러 가기"(focusCard) 훅 지원
  * ===================================================================== */
@@ -84,8 +84,7 @@
     cur = cur || {};
     return {
       coins: num(cur.coins, 0),
-      tickets: num(cur.tickets, 0),
-      dust: num(cur.dust, 0)
+      tickets: num(cur.tickets, 0)
     };
   }
   function getCount(id) {
@@ -147,10 +146,6 @@
       max_level: '이미 최대 레벨이에요.',
       max: '이미 최대 레벨이에요.',
       maxlevel: '이미 최대 레벨이에요.',
-      insufficient_dust: '강화 가루가 부족해요.',
-      not_enough_dust: '강화 가루가 부족해요.',
-      no_dust: '강화 가루가 부족해요.',
-      lack_dust: '강화 가루가 부족해요.',
       insufficient_coins: '코인이 부족해요.',
       insufficient_coin: '코인이 부족해요.',
       not_enough_coins: '코인이 부족해요.',
@@ -1099,7 +1094,6 @@
       isMax: isMax,
       canAct: canAct,
       reasonText: reasonText,
-      dust: cur.dust,
       coins: cur.coins
     };
   }
@@ -1260,7 +1254,7 @@
   }
 
   /* ============================ HTML 조각 ============================ */
-  function resourcesHTML(dust, coins) {
+  function resourcesHTML(_unused, coins) {
     return (
       '<section class="upg-resources" aria-label="보유 재화">' +
         '<div class="upg-res is-coin">' +
@@ -1452,7 +1446,7 @@
     if (!sel) sel = list.length ? list[0] : null;
     selectedKey = sel ? String(sel.id) : null;
 
-    var html = '<div class="upg-wrap">' + resourcesHTML(cur.dust, cur.coins) + recoSectionHTML(combineCandidates()) + bulkResultHTML();
+    var html = '<div class="upg-wrap">' + resourcesHTML(0, cur.coins) + recoSectionHTML(combineCandidates()) + bulkResultHTML();
 
     if (!sel) {
       html +=

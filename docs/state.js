@@ -7,10 +7,10 @@
  *   <script src="state.js"></script>   →  window.GameState
  *
  * 저장소: localStorage 를 항목별로 분리한 8개 키 (ep_ 접두사)
- *   ep_collection : { [cardId]: 보유수량 }        (최대 2장 보유, 초과분은 팩에서 자동 가루 변환)
+ *   ep_collection : { [cardId]: 보유수량 }        (중복 보유 가능 · 강화에 같은 카드 1장 소모)
  *   ep_levels     : { [cardId]: 레벨(1~5) }
  *   ep_deck       : [cardId, ...] (정확히 20장, 같은 카드 최대 2장)
- *   ep_currency   : { coins, tickets, dust }
+ *   ep_currency   : { coins, tickets }
  *   ep_pity       : { count }  (팩 뽑기 횟수. 10번째 팩마다 SR/UR 확정 후 0으로 초기화)
  *   ep_stats      : { battles, wins, losses, streak, bestStreak, totalRewards,
  *                     byOpponent: { rookie|tactician|ace|champion: {wins,losses} },
@@ -24,11 +24,12 @@
  *   init(), getSnapshot(), onChange(fn) -> unsubscribe
  *   getCount(id), getLevel(id), getUniqueOwnedCount(), getTotalCardCount(), getCardById(id)
  *   getCardStats(cardOrId) -> { hp, attacks }   (레벨 1 초과마다 HP +10, 기술 데미지 +5)
- *   getUpgradeCost(id) -> { level, maxLevel, dust, coins, dupeNeeded, canUpgrade, reason, ... }
+ *   getUpgradeCost(id) -> { level, maxLevel, coins, dupeNeeded, canUpgrade, reason, ... }
  *   upgradeCard(id) -> { ok, reason, newLevel, ... }
- *   getCurrency() -> {coins,tickets,dust}, addCurrency(delta) -> currency, spendCurrency(delta) -> {ok,reason,currency}
+ *   getCurrency() -> {coins,tickets}, addCurrency(delta) -> currency, spendCurrency(delta) -> {ok,reason,currency}
  *   getPity() -> { count, limit, remaining }
- *   openPack(useTicket) -> { ok, reason, cards:[{card,isNew,dustAmount}], pityCount, guaranteedHit, ... }
+ *   openPack(useTicket) -> { ok, reason, cards:[{card,isNew}], pityCount, guaranteedHit, ... }
+ *   reduceCard(cardId, qty) -> { ok, reason, count, removed }  (중복 카드 환전용 · 최소 1장 유지)
  *   getDeck(), setDeck(cardIds) -> {ok,reason,...}, autoBuildDeck(preferredElement) -> {ok,deck,...},
  *   validateDeck(cardIds) -> {valid, errors, reason, total, basicCount}
  *   getEnergyType(), setEnergyType(el) -> {ok,energyType,...}
@@ -51,6 +52,10 @@
     return (typeof n === 'number' && isFinite(n)) ? n : fb;
   }
 
+  function fail(reason) {
+    return { ok: false, reason: reason || '요청을 처리하지 못했습니다.', error: reason || '요청을 처리하지 못했습니다.' };
+  }
+
   var PITY_LIMIT = num(CFG.PITY_LIMIT, 10);
   var MAX_LEVEL = num(CFG.MAX_LEVEL, 5);
   var PACK_COST_COINS = num(CFG.PACK_COST_COINS, 100);
@@ -63,16 +68,16 @@
     lightning: { id: 'lightning' }, colorless: { id: 'colorless' }
   };
   var FALLBACK_RARITIES = {
-    C: { id: 'C', dustValue: 15, packWeight: 62 },
-    R: { id: 'R', dustValue: 40, packWeight: 24 },
-    SR: { id: 'SR', dustValue: 100, packWeight: 10 },
-    UR: { id: 'UR', dustValue: 250, packWeight: 4 },
-    CROWN: { id: 'CROWN', dustValue: 1000, packWeight: 0.05 }
+    C: { id: 'C', packWeight: 62 },
+    R: { id: 'R', packWeight: 24 },
+    SR: { id: 'SR', packWeight: 10 },
+    UR: { id: 'UR', packWeight: 4 },
+    CROWN: { id: 'CROWN', packWeight: 0.05 }
   };
   var FALLBACK_MISSIONS = [
-    { id: 'open_pack', title: '팩 1회 열기', target: 1, reward: { coins: 60, tickets: 0, dust: 15 } },
-    { id: 'win_battle', title: '배틀 1승 달성', target: 1, reward: { coins: 120, tickets: 1, dust: 20 } },
-    { id: 'upgrade_card', title: '카드 1회 강화', target: 1, reward: { coins: 80, tickets: 0, dust: 25 } }
+    { id: 'open_pack', title: '팩 1회 열기', target: 1, reward: { coins: 60, tickets: 0 } },
+    { id: 'win_battle', title: '배틀 1승 달성', target: 1, reward: { coins: 120, tickets: 1 } },
+    { id: 'upgrade_card', title: '카드 1회 강화', target: 1, reward: { coins: 80, tickets: 0 } }
   ];
   var FALLBACK_OPPONENTS = [
     { id: 'rookie' }, { id: 'tactician' }, { id: 'ace' }, { id: 'champion' }
@@ -254,7 +259,7 @@
   var INFINITE_COINS_VALUE = 9999999;
 
   function defaultCurrency() {
-    return { coins: UNLIMITED_COINS ? INFINITE_COINS_VALUE : 500, tickets: 3, dust: 120 };
+    return { coins: UNLIMITED_COINS ? INFINITE_COINS_VALUE : 500, tickets: 3 };
   }
 
   // 스타터 보유 카드 13종 20장 (기본 몬스터 8장 + 1진화 2장 + 트레이너 10장)
@@ -305,7 +310,7 @@
       losses: 0,
       streak: 0,
       bestStreak: 0,
-      totalRewards: { coins: 0, tickets: 0, dust: 0 },
+      totalRewards: { coins: 0, tickets: 0 },
       byOpponent: by,
       defeated: [],
       lastBattle: null
@@ -369,8 +374,7 @@
     if (!o || typeof o !== 'object') return d;
     return {
       coins: UNLIMITED_COINS ? INFINITE_COINS_VALUE : Math.max(0, Math.floor(num(o.coins, d.coins))),
-      tickets: Math.max(0, Math.floor(num(o.tickets, d.tickets))),
-      dust: Math.max(0, Math.floor(num(o.dust, d.dust)))
+      tickets: Math.max(0, Math.floor(num(o.tickets, d.tickets)))
     };
   }
 
@@ -393,8 +397,7 @@
     var tr = (o.totalRewards && typeof o.totalRewards === 'object') ? o.totalRewards : {};
     d.totalRewards = {
       coins: Math.max(0, Math.floor(num(tr.coins, 0))),
-      tickets: Math.max(0, Math.floor(num(tr.tickets, 0))),
-      dust: Math.max(0, Math.floor(num(tr.dust, 0)))
+      tickets: Math.max(0, Math.floor(num(tr.tickets, 0)))
     };
     if (o.byOpponent && typeof o.byOpponent === 'object') {
       Object.keys(o.byOpponent).forEach(function (k) {
@@ -419,9 +422,8 @@
         at: num(o.lastBattle.at, 0),
         rewards: o.lastBattle.rewards && typeof o.lastBattle.rewards === 'object' ? {
           coins: Math.max(0, Math.floor(num(o.lastBattle.rewards.coins, 0))),
-          tickets: Math.max(0, Math.floor(num(o.lastBattle.rewards.tickets, 0))),
-          dust: Math.max(0, Math.floor(num(o.lastBattle.rewards.dust, 0)))
-        } : { coins: 0, tickets: 0, dust: 0 }
+          tickets: Math.max(0, Math.floor(num(o.lastBattle.rewards.tickets, 0)))
+        } : { coins: 0, tickets: 0 }
       };
     }
     return d;
@@ -633,7 +635,7 @@
   function addCurrency(delta) {
     ensureInit();
     if (delta && typeof delta === 'object') {
-      var keys = ['coins', 'tickets', 'dust'];
+      var keys = ['coins', 'tickets'];
       for (var i = 0; i < keys.length; i++) {
         var v = Math.floor(num(delta[keys[i]], 0));
         if (keys[i] === 'coins' && UNLIMITED_COINS) {
@@ -651,8 +653,8 @@
   function spendCurrency(delta) {
     ensureInit();
     if (UNLIMITED_COINS) state.currency.coins = INFINITE_COINS_VALUE;
-    var labels = { coins: '코인', tickets: '티켓', dust: '강화 가루' };
-    var keys = ['coins', 'tickets', 'dust'];
+    var labels = { coins: '코인', tickets: '티켓' };
+    var keys = ['coins', 'tickets'];
     var need = {};
     var any = false;
     if (delta && typeof delta === 'object') {
@@ -693,19 +695,15 @@
   }
 
   /* --------------------------------------------------------------------------
-   * 강화 (레벨 1 → MAX_LEVEL)
-   *   레벨업 비용 표 (dust=가루, coins=코인)
-  /* --------------------------------------------------------------------------
    * 카드 강화 (v1.2 전면 개편: 중복 카드 합성)
    *   · 모든 레벨업: 100코인 + 같은 중복 카드 1장 소모 (예: 오만둥 2장 → 오만둥 Lv.2 1장)
-   *   · 강화 가루 불필요
    * ------------------------------------------------------------------------ */
   var UPGRADE_COIN_COST = 100;
   var UPGRADE_COSTS = {
-    1: { dust: 0, coins: 100 },
-    2: { dust: 0, coins: 100 },
-    3: { dust: 0, coins: 100 },
-    4: { dust: 0, coins: 100 }
+    1: { coins: 100 },
+    2: { coins: 100 },
+    3: { coins: 100 },
+    4: { coins: 100 }
   };
 
   function getUpgradeCost(cardId) {
@@ -716,7 +714,7 @@
 
     if (!card) {
       return {
-        level: level, maxLevel: maxLevel, dust: 0, coins: 0, dupeNeeded: 0, dupeOwned: 0, owned: 0,
+        level: level, maxLevel: maxLevel, coins: 0, dupeNeeded: 0, dupeOwned: 0, owned: 0,
         canUpgrade: false, reason: '존재하지 않는 카드입니다.', isMax: false, nextLevel: level
       };
     }
@@ -725,7 +723,7 @@
     var dupeOwned = Math.max(0, owned - 1);
     if (level >= maxLevel) {
       return {
-        level: level, maxLevel: maxLevel, dust: 0, coins: 0, dupeNeeded: 0,
+        level: level, maxLevel: maxLevel, coins: 0, dupeNeeded: 0,
         dupeOwned: dupeOwned, owned: owned,
         canUpgrade: false, reason: '이미 최대 레벨입니다.', isMax: true, nextLevel: maxLevel
       };
@@ -747,7 +745,6 @@
     return {
       level: level,
       maxLevel: maxLevel,
-      dust: 0,
       coins: coinsCost,
       dupeNeeded: dupeNeeded,
       dupeOwned: dupeOwned,
@@ -804,15 +801,14 @@
       owned: nextOwned,
       trimmedFromDeck: trimmedFromDeck,
       cardId: cardId,
-      cost: { dust: 0, coins: info.coins, dupes: 1 }
+      cost: { coins: info.coins, dupes: 1 }
     };
   }
 
   /* --------------------------------------------------------------------------
-   * 가챠 (팩 뽑기) & 천장(피티)
-   *   · 팩 1개 = 5장, 등급 가중치 C 62 / R 24 / SR 10 / UR 4
-   *   · 매 PITY_LIMIT(10)번째 팩은 SR 이상 1장 확정 (guaranteedHit=true) 후 카운트 0
-   *   · 보유 2장(MAX_COPIES)을 넘는 중복 카드는 등급 dustValue 만큼 강화 가루로 자동 변환
+   * 가챠 (팩 뽑기)
+   *   · 팩 1개 = 5장, 등급 가중치 C 62 / R 24 / SR 10 / UR 4 / CROWN 0.05
+   *   · 중복 카드도 수량 상한 없이 그대로 보유 목록에 쌓인다 (v1.2 합성 강화용)
    * ------------------------------------------------------------------------ */
   function getPity() {
     ensureInit();
@@ -908,26 +904,17 @@
     }
 
     var out = [];
-    var dustGained = 0;
     for (var k = 0; k < rolled.length; k++) {
       var card = pickCardByRarity(rolled[k]);
       if (!card) continue;
       var have = state.collection[card.id] || 0;
       var isNew = have === 0;
-      var dustAmount = 0;
       // v1.2: 중복 카드 합성 강화를 위해 보유 수량 상한 해제 (덱 편성만 최대 2장)
       state.collection[card.id] = have + 1;
-      if (false) {
-        dustAmount = (rar[card.rarity] && rar[card.rarity].dustValue) || 15;
-        state.currency.dust += dustAmount;
-        dustGained += dustAmount;
-      }
       out.push({
         card: card,
         isNew: isNew,
-        dustAmount: dustAmount,
-        rarity: card.rarity,
-        converted: dustAmount > 0
+        rarity: card.rarity
       });
     }
 
@@ -945,9 +932,40 @@
       pityCount: state.pity.count,
       guaranteedHit: willGuarantee,
       usedTicket: useTicket,
-      spentCoins: useTicket ? 0 : PACK_COST_COINS,
-      dustGained: dustGained
+      spentCoins: useTicket ? 0 : PACK_COST_COINS
     };
+  }
+
+  /* 중복 카드 환전(판매)용 안전 차감: 최소 1장은 항상 남기고, 덱 초과분이 있으면 함께 정리 */
+  function reduceCard(cardId, qty) {
+    ensureInit();
+    var card = getCardById(cardId);
+    if (!card) return fail('존재하지 않는 카드입니다.');
+    var cur = state.collection[cardId] || 0;
+    var n = Math.max(1, Math.floor(num(qty, 1)));
+    if (cur - n < 1) {
+      return { ok: false, reason: '카드는 최소 1장 남겨야 합니다.', count: cur, removed: 0 };
+    }
+    state.collection[cardId] = cur - n;
+    var nextOwned = state.collection[cardId];
+    var trimmedFromDeck = false;
+    if (Array.isArray(state.deck)) {
+      var keepCap = Math.min(MAX_COPIES, nextOwned);
+      var seenInDeck = 0;
+      var newDeck = [];
+      for (var d = 0; d < state.deck.length; d++) {
+        if (state.deck[d] === cardId) {
+          if (seenInDeck < keepCap) { newDeck.push(state.deck[d]); seenInDeck++; }
+          else trimmedFromDeck = true;
+        } else {
+          newDeck.push(state.deck[d]);
+        }
+      }
+      if (trimmedFromDeck) state.deck = newDeck;
+    }
+    save(['collection', 'deck']);
+    notify(trimmedFromDeck ? 'deck' : 'collection');
+    return { ok: true, reason: null, cardId: cardId, count: nextOwned, removed: n, trimmedFromDeck: trimmedFromDeck };
   }
 
   /* --------------------------------------------------------------------------
@@ -1114,7 +1132,7 @@
   /* --------------------------------------------------------------------------
    * 배틀 전적
    * recordBattle(aiId, won, rewards):
-   *   - 전적/연승/상대별 기록 갱신, 이긴 경우 rewards {coins,tickets,dust} 를 재화에 지급
+   *   - 전적/연승/상대별 기록 갱신, 이긴 경우 rewards {coins,tickets} 를 재화에 지급
    *   - 이기면 win_battle 일일 미션 진행도 +1
    * ------------------------------------------------------------------------ */
   function getStats() {
@@ -1130,7 +1148,7 @@
     st.battles += 1;
     if (!st.byOpponent[aiId]) st.byOpponent[aiId] = { wins: 0, losses: 0 };
 
-    var granted = { coins: 0, tickets: 0, dust: 0 };
+    var granted = { coins: 0, tickets: 0 };
     if (won) {
       st.wins += 1;
       st.streak += 1;
@@ -1140,13 +1158,10 @@
       if (rewards && typeof rewards === 'object') {
         granted.coins = Math.max(0, Math.floor(num(rewards.coins, 0)));
         granted.tickets = Math.max(0, Math.floor(num(rewards.tickets, 0)));
-        granted.dust = Math.max(0, Math.floor(num(rewards.dust, 0)));
         state.currency.coins += granted.coins;
         state.currency.tickets += granted.tickets;
-        state.currency.dust += granted.dust;
         st.totalRewards.coins += granted.coins;
         st.totalRewards.tickets += granted.tickets;
-        st.totalRewards.dust += granted.dust;
       }
       bumpMissionInternal('win_battle', 1);
     } else {
@@ -1228,8 +1243,7 @@
         claimable: completed && !claimed,
         reward: {
           coins: Math.max(0, Math.floor(num(rw.coins, 0))),
-          tickets: Math.max(0, Math.floor(num(rw.tickets, 0))),
-          dust: Math.max(0, Math.floor(num(rw.dust, 0)))
+          tickets: Math.max(0, Math.floor(num(rw.tickets, 0)))
         }
       });
     }
@@ -1250,12 +1264,10 @@
     var rw = def.reward || {};
     var granted = {
       coins: Math.max(0, Math.floor(num(rw.coins, 0))),
-      tickets: Math.max(0, Math.floor(num(rw.tickets, 0))),
-      dust: Math.max(0, Math.floor(num(rw.dust, 0)))
+      tickets: Math.max(0, Math.floor(num(rw.tickets, 0)))
     };
     state.currency.coins += granted.coins;
     state.currency.tickets += granted.tickets;
-    state.currency.dust += granted.dust;
     save(['missions', 'currency']);
     notify('mission');
     return {
@@ -1350,6 +1362,7 @@
     addCurrency: addCurrency,
     spendCurrency: spendCurrency,
     addCard: addCard,
+    reduceCard: reduceCard,
 
     getPity: getPity,
     openPack: openPack,

@@ -494,6 +494,128 @@
   }
 
   /* ======================================================================
+   *  v1.6.25: 원클릭 추천 덱 (속성별 6종 + 화폐둥)
+   *    · 보유 카드만 사용 (보유 수량·최대 2장 엄수)
+   *    · 기본 몬스터(얼굴 합성 카드) 최소 1장 100% 보장
+   * ====================================================================== */
+  var RECO_ELEMENTS = [
+    { id: 'fire', label: '불', emoji: '🔥' },
+    { id: 'water', label: '물', emoji: '💧' },
+    { id: 'grass', label: '풀', emoji: '🌿' },
+    { id: 'lightning', label: '번개', emoji: '⚡' },
+    { id: 'dark', label: '어둠', emoji: '🌙' },
+    { id: 'psychic', label: '초능력', emoji: '🔮' },
+    { id: 'currency', label: '화폐둥', emoji: '💰' }
+  ];
+
+  function isCurrencyDuck(card) {
+    return !!card && /^custom_\d+$/.test(String(card.id || ''));
+  }
+
+  function rarityScore(card) {
+    var r = String(card && card.rarity || 'C').toUpperCase();
+    if (r === 'CROWN') return 40;
+    if (r === 'UR') return 30;
+    if (r === 'SR') return 20;
+    if (r === 'R') return 10;
+    return 0;
+  }
+
+  function buildRecommendedIds(kind) {
+    var size = deckSize();
+    var maxC = maxCopies();
+    var list = allCards();
+    var pool = [];
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (!c || !c.id) continue;
+      var own = ownedCount(c.id);
+      if (own <= 0) continue;
+      var limit = Math.min(own, maxC);
+      var score = 0;
+      var mon = isMonsterCard(c);
+      var basic = isBasicCard(c);
+      if (kind === 'currency') {
+        if (isCurrencyDuck(c)) score = basic ? 1200 : 1000;
+        else if (basic) score = 400;
+        else if (mon) score = 120 + rarityScore(c);
+        else score = 80;
+      } else {
+        var sameEl = mon && c.element === kind;
+        if (sameEl && basic) score = 1000;
+        else if (sameEl) score = 850;
+        else if (basic) score = 400;
+        else if (!mon) score = 300;
+        else score = 150 + rarityScore(c);
+      }
+      pool.push({ card: c, score: score, limit: limit, idx: i });
+    }
+    pool.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.idx - b.idx;
+    });
+    var picked = [];
+    var counts = {};
+    function take(item) {
+      if (picked.length >= size) return false;
+      var cur = counts[item.card.id] || 0;
+      if (cur >= item.limit) return false;
+      counts[item.card.id] = cur + 1;
+      picked.push(item.card.id);
+      return true;
+    }
+    // 1) 먼저 기본 몬스터를 1장 확보 (얼굴 합성/기본 카드 보장)
+    for (var b = 0; b < pool.length; b++) {
+      if (isBasicCard(pool[b].card)) { take(pool[b]); break; }
+    }
+    // 2) 점수순으로 20장 채우기
+    for (var p = 0; p < pool.length && picked.length < size; p++) {
+      var it = pool[p];
+      while (picked.length < size && take(it)) { /* 반복 */ }
+    }
+    // 3) 혹시 기본 몬스터가 빠졌으면 마지막 1장을 기본 몬스터로 교체
+    var hasBasic = false;
+    for (var q = 0; q < picked.length; q++) {
+      if (isBasicCard(cardById(picked[q]))) { hasBasic = true; break; }
+    }
+    if (!hasBasic) {
+      for (var r = 0; r < pool.length; r++) {
+        if (isBasicCard(pool[r].card)) {
+          if (picked.length) picked[picked.length - 1] = pool[r].card.id;
+          else picked.push(pool[r].card.id);
+          break;
+        }
+      }
+    }
+    return picked.length === size ? picked : null;
+  }
+
+  function applyRecommendedDeck(kind) {
+    var reco = null;
+    for (var i = 0; i < RECO_ELEMENTS.length; i++) if (RECO_ELEMENTS[i].id === kind) reco = RECO_ELEMENTS[i];
+    if (!reco) return;
+    var ids = buildRecommendedIds(kind);
+    if (!ids) {
+      toast('추천 덱을 만들 카드가 부족해요. 가챠에서 카드를 더 모아 보세요!');
+      audio('tap');
+      return;
+    }
+    if (kind !== 'currency' && ENERGY_ELEMENTS.indexOf(kind) >= 0) {
+      D.energy = kind;
+      persistEnergy(kind);
+    }
+    D.deckIds = ids.slice();
+    if (!validate(D.deckIds).ok) {
+      toast('추천 덱 검증에 실패했어요. 잠시 후 다시 시도해 주세요.');
+      audio('tap');
+      paint();
+      return;
+    }
+    saveDeck(true);
+    toast(reco.emoji + ' ' + reco.label + ' 추천 덱 적용 완료! (보유 카드 우선 · 기본 몬스터 보장)');
+  }
+
+  /* ======================================================================
    *  Rendering
    * ====================================================================== */
   function filterOwnedCards() {
@@ -558,11 +680,24 @@
         '<div class="dck-energy-opts">' + elBtns + '</div>' +
       '</div>' +
       '<div class="dck-statusline ' + statusCls + '">' + esc(statusTxt) + '</div>' +
+      recoBarHTML() +
       '<div class="dck-btnrow">' +
         '<button type="button" class="dck-btn dck-btn--auto" data-act="auto-build"> 자동 완성</button>' +
         '<button type="button" class="' + saveCls + '" data-act="save-deck">' + saveLabel + '</button>' +
         '<button type="button" class="dck-btn dck-btn--clear" data-act="clear-deck" aria-label="덱 비우기">비우기</button>' +
       '</div>' +
+      '</div>';
+  }
+
+  function recoBarHTML() {
+    var chips = '';
+    for (var i = 0; i < RECO_ELEMENTS.length; i++) {
+      var r = RECO_ELEMENTS[i];
+      chips += '<button type="button" class="dck-reco-chip" data-act="reco-deck" data-kind="' + r.id + '" aria-label="' + esc(r.label) + ' 추천 덱 자동 완성" title="' + esc(r.label) + ' 추천 덱"><span aria-hidden="true">' + r.emoji + '</span>' + esc(r.label) + '</button>';
+    }
+    return '<div class="dck-reco-bar" role="group" aria-label="원클릭 추천 덱">' +
+      '<div class="dck-reco-head"><span class="dck-reco-label">원클릭 추천 덱</span><span class="dck-reco-sub">누르면 20장 자동 완성</span></div>' +
+      '<div class="dck-reco-chips">' + chips + '</div>' +
       '</div>';
   }
 
@@ -781,6 +916,9 @@
       case 'auto-build':
         autoBuild();
         return;
+      case 'reco-deck':
+        applyRecommendedDeck(t.getAttribute('data-kind'));
+        return;
       case 'save-deck':
         saveDeck(false);
         return;
@@ -838,6 +976,15 @@
 .dck-statusline.is-ok { color: #86efac; background: rgba(74,222,128,.1); border: 1px solid rgba(74,222,128,.3); }
 .dck-statusline.is-warn { color: #fcd34d; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.25); }
 
+.dck-reco-bar { margin-bottom: 8px; padding: 9px 10px; border-radius: 14px; border: 1px solid rgba(251,191,36,.34); background: linear-gradient(180deg, rgba(40,52,86,.55), rgba(13,20,36,.68)); }
+.dck-reco-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.dck-reco-label { font-family: 'Jua','Pretendard',sans-serif; font-size: 13.5px; color: #ffe699; }
+.dck-reco-sub { font-size: 10.5px; color: var(--dck-muted); }
+.dck-reco-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dck-reco-chip { display: inline-flex; align-items: center; gap: 3px; min-height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(148,163,184,.35); background: rgba(15,23,42,.82); color: #e2e8f0; font-family: 'Pretendard',sans-serif; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.dck-reco-chip span { font-size: 14px; line-height: 1; }
+.dck-reco-chip:active { transform: scale(.95); }
+.dck-reco-chip[data-kind="currency"] { border-color: rgba(94,234,212,.5); color: #99f6e4; background: rgba(13,44,48,.75); }
 .dck-btnrow { display: grid; grid-template-columns: 1.3fr 1fr auto; gap: 8px; }
 .dck-btn { min-height: 48px; border-radius: 14px; border: 1px solid var(--dck-border); font-family: 'Jua', 'Pretendard', sans-serif; font-size: 16px; cursor: pointer; padding: 0 10px; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 5px; }
 .dck-btn:active { transform: scale(.97); }

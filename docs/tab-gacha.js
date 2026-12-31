@@ -8,7 +8,7 @@
  *       · 티켓 / 코인(100) 결제 선택, 보유량·부족 표시
  *       · 천장(피티) 게이지 ("천장까지 X팩 남음")
  *       · 접이식 확률표 (C/R/SR/UR)
- *       · 5장 카드 뒤집기 연출 (NEW! / +가루 뱃지, "모두 열기")
+ *       · 5장 카드 뒤집기 연출 (NEW! / 중복 뱃지, "모두 열기")
  * ===================================================================== */
 (function () {
   'use strict';
@@ -75,8 +75,7 @@
     cur = cur || {};
     return {
       coins: num(cur.coins, 0),
-      tickets: num(cur.tickets, 0),
-      dust: num(cur.dust, 0)
+      tickets: num(cur.tickets, 0)
     };
   }
   function getPity() {
@@ -232,7 +231,7 @@
   }
 
   /* state.js 를 건드리지 않고, openPack 이 카드를 고를 때 같은 등급의 속성 일치 카드로
-     자연스럽게 편향시킨다. 소유권/가루 처리는 전부 GameState.openPack 이 원래대로 수행. */
+     자연스럽게 편향시킨다. 소유권/보유 수량 처리는 전부 GameState.openPack 이 원래대로 수행. */
   function openPackBiased(st, useTicket) {
     var pd = packDef(packType);
     var els = pd && pd.elements ? pd.elements : [];
@@ -1309,7 +1308,7 @@
   var payMethod = null;         // 'ticket' | 'coin'
   var ratesOpen = false;
   var ripping = false;
-  var reveal = null;            // { items:[{card,isNew,dustAmount,flipped}], guaranteedHit, newCount, dustTotal, completed }
+  var reveal = null;            // { items:[{card,isNew,flipped}], guaranteedHit, newCount, srCount, urCount, crownCount, completed }
   var suppressChange = false;
   var packType = 'allstar';     // 선택된 팩 종류 (PACK_TYPES.id)
   var cutinEl = null;
@@ -1580,7 +1579,6 @@
     var card = item.card || {};
     var rar = String(card.rarity || 'C').toUpperCase();
     var count = getCount(card.id);
-    var dust = num(item.dustAmount, 0);
     var badgeHTML = '';
     if (item.isNew) {
       badgeHTML += '<span class="gacha-new-badge">NEW</span>';
@@ -2038,11 +2036,12 @@
         flipped: false
       });
     }
-    var newCount = 0, dustTotal = 0, srCount = 0, urCount = 0;
+    var newCount = 0, dustTotal = 0, srCount = 0, urCount = 0, crownCount = 0;
     for (var j = 0; j < items.length; j++) {
       if (items[j].isNew) newCount++;
       var rUp = String(items[j].card && items[j].card.rarity || '').toUpperCase();
-      if (rUp === 'UR') urCount++;
+      if (rUp === 'CROWN') crownCount++;
+      else if (rUp === 'UR') urCount++;
       else if (rUp === 'SR') srCount++;
       dustTotal += items[j].dustAmount || 0;
     }
@@ -2053,6 +2052,7 @@
       newCount: newCount,
       srCount: srCount,
       urCount: urCount,
+      crownCount: crownCount,
       dustTotal: dustTotal,
       completed: false
     };
@@ -2061,6 +2061,16 @@
     clearTimers();
     draw();
     scrollToTop();
+    // v1.6.25: CROWN(황금 크라운) 뽑기 성공 시 전용 거만/감탄 훈수 대사 + 음성
+    if (crownCount > 0) {
+      later(function () {
+        try {
+          if (window.SmugAdV14 && typeof window.SmugAdV14.playSituation === 'function') {
+            window.SmugAdV14.playSituation('crown');
+          }
+        } catch (e) {}
+      }, 750);
+    }
   }
 
   function updateRevealFooter() {
@@ -2110,7 +2120,7 @@
     var rar = String(item.card && item.card.rarity || '').toUpperCase();
     var urHit = isCutInCard(item.card);
     var myToken = token;
-    if (rar === 'SR' || rar === 'UR' || urHit) {
+    if (rar === 'SR' || rar === 'UR' || rar === 'CROWN' || urHit) {
       later(function () {
         if (myToken !== token || !isActiveRoot()) return;
         play('rare');

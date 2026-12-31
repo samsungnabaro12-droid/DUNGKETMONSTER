@@ -94,13 +94,13 @@
     }
   };
 
-  // 등급: symbol = 카드 하단 인쇄용 포켓 스타일 기호, dustValue = 중복 변환/강화 가루 가치, packWeight = 팩 등장 가중치(합 100)
+  // 등급: symbol = 카드 하단 인쇄용 포켓 스타일 기호, packWeight = 팩 등장 가중치(합 100)
   var RARITIES = {
-    C:  { id: 'C',  name: '일반', stars: 1, symbol: '◆',   dustValue: 15,  packWeight: 62, color: '#94a3b8' },
-    R:  { id: 'R',  name: '레어', stars: 2, symbol: '◆◆',  dustValue: 40,  packWeight: 24, color: '#38bdf8' },
-    SR: { id: 'SR', name: '홀로', stars: 3, symbol: '◆◆◆', dustValue: 100, packWeight: 10, color: '#a78bfa' },
-    UR: { id: 'UR', name: 'EX',   stars: 4, symbol: '★',   dustValue: 250, packWeight: 4,  color: '#facc15' },
-    CROWN: { id: 'CROWN', name: '크라운', stars: 5, symbol: '👑', dustValue: 1000, packWeight: 0.05, color: '#ffe57f' }
+    C:  { id: 'C',  name: '일반', stars: 1, symbol: '◆',   packWeight: 62, color: '#94a3b8' },
+    R:  { id: 'R',  name: '레어', stars: 2, symbol: '◆◆',  packWeight: 24, color: '#38bdf8' },
+    SR: { id: 'SR', name: '홀로', stars: 3, symbol: '◆◆◆', packWeight: 10, color: '#a78bfa' },
+    UR: { id: 'UR', name: 'EX',   stars: 4, symbol: '★',   packWeight: 4,  color: '#facc15' },
+    CROWN: { id: 'CROWN', name: '크라운', stars: 5, symbol: '👑', packWeight: 0.05, color: '#ffe57f' }
   };
 
   var PITY_LIMIT = 10;        // 10번째 팩마다 SR 이상 확정 (천장)
@@ -120,7 +120,7 @@
       title: '풋내기 트레이너',
       element: 'grass',
       difficulty: 1,
-      rewards: { coins: 80, tickets: 0, dust: 15 },
+      rewards: { coins: 80, tickets: 0 },
       deckIds: [
         'grass_sproutle', 'grass_sproutle',
         'water_droppie', 'water_droppie',
@@ -144,7 +144,7 @@
       title: '물결의 책략가',
       element: 'water',
       difficulty: 2,
-      rewards: { coins: 140, tickets: 1, dust: 25 },
+      rewards: { coins: 140, tickets: 1 },
       deckIds: [
         'water_droppie', 'water_droppie',
         'water_aquapaw', 'water_aquapaw',
@@ -168,7 +168,7 @@
       title: '번개 엘리트',
       element: 'lightning',
       difficulty: 3,
-      rewards: { coins: 220, tickets: 1, dust: 45 },
+      rewards: { coins: 220, tickets: 1 },
       deckIds: [
         'lightning_sparkle', 'lightning_sparkle',
         'lightning_voltail', 'lightning_voltail',
@@ -192,7 +192,7 @@
       title: '불꽃의 챔피언',
       element: 'fire',
       difficulty: 4,
-      rewards: { coins: 350, tickets: 2, dust: 80 },
+      rewards: { coins: 350, tickets: 2 },
       deckIds: [
         'fire_ember', 'fire_ember',
         'fire_blazecat', 'fire_blazecat',
@@ -218,7 +218,7 @@
       title: '어둠의 지배자',
       element: 'dark',
       difficulty: 5,
-      rewards: { coins: 450, tickets: 2, dust: 110 },
+      rewards: { coins: 450, tickets: 2 },
       deckIds: [
         'dark_imp', 'dark_imp',
         'dark_hound', 'dark_hound',
@@ -244,7 +244,7 @@
       title: '별을 읽는 예언자',
       element: 'psychic',
       difficulty: 6,
-      rewards: { coins: 600, tickets: 3, dust: 150 },
+      rewards: { coins: 600, tickets: 3 },
       deckIds: [
         'psychic_owl', 'psychic_owl',
         'psychic_fox', 'psychic_fox',
@@ -272,7 +272,7 @@
       desc: '가챠에서 팩을 1개 열어 보세요.',
       emoji: '',
       target: 1,
-      reward: { coins: 60, tickets: 0, dust: 15 }
+      reward: { coins: 60, tickets: 0 }
     },
     {
       id: 'win_battle',
@@ -280,7 +280,7 @@
       desc: 'AI 상대와의 배틀에서 1번 승리하세요.',
       emoji: '',
       target: 1,
-      reward: { coins: 120, tickets: 1, dust: 20 }
+      reward: { coins: 120, tickets: 1 }
     },
     {
       id: 'upgrade_card',
@@ -288,7 +288,7 @@
       desc: '보유 카드를 1회 강화하세요.',
       emoji: '',
       target: 1,
-      reward: { coins: 80, tickets: 0, dust: 25 }
+      reward: { coins: 80, tickets: 0 }
     }
   ];
 

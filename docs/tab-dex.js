@@ -650,6 +650,13 @@
 }
 .dex-chip-fav svg { width: 15px; height: 15px; display: block; }
 .dex-chip-fav small { font-size: .7rem; font-weight: 800; opacity: .9; font-variant-numeric: tabular-nums; }
+.dex-chip-miss { --chip: #f87171; }
+.dex-chip-miss.is-active {
+  color: #fecaca;
+  border-color: var(--chip, #f87171);
+  background: rgba(248, 113, 113, .16);
+}
+.dex-chip-miss small { font-size: .7rem; font-weight: 800; opacity: .9; font-variant-numeric: tabular-nums; }
 .dex-chip-fav.is-active {
   color: #fff;
   border-color: #ff5b7f;
@@ -852,6 +859,7 @@
   var filterRar = 'all';
   var filterEx = 'all'; // 'all' | 'normal' | 'ex'
   var filterFav = false;
+  var filterMissing = false; // v1.6.25: 미보유 카드만 보기
   var filtersCollapsed = (function () {
     try { return localStorage.getItem('dk_dex_filters_collapsed_v1') === '1'; } catch (e) { return false; }
   })();
@@ -1032,15 +1040,23 @@
         '</button>'
       );
     }
+    var missCount = 0;
+    var allCardsForMiss = cardsList();
+    for (var mc = 0; mc < allCardsForMiss.length; mc++) {
+      if (allCardsForMiss[mc] && getCount(allCardsForMiss[mc].id) <= 0) missCount++;
+    }
     var favChip = (
-      '<div class="dex-filter-row" role="group" aria-label="즐겨찾기 · EX 필터">' +
+      '<div class="dex-filter-row" role="group" aria-label="즐겨찾기 · EX · 미보유 필터">' +
         '<button type="button" class="dex-chip dex-chip-fav' + (filterFav ? ' is-active' : '') + '" data-dex-action="toggle-fav" aria-pressed="' + (filterFav ? 'true' : 'false') + '" aria-label="즐겨찾기한 카드만 보기">' +
           heartSVG(filterFav) + '<span>즐겨찾기</span><small>' + favValidCount() + '</small>' +
         '</button>' +
         exChips +
+        '<button type="button" class="dex-chip dex-chip-miss' + (filterMissing ? ' is-active' : '') + '" data-dex-action="toggle-missing" aria-pressed="' + (filterMissing ? 'true' : 'false') + '" aria-label="아직 보유하지 않은 카드만 보기">' +
+          '<span>미보유만</span><small>' + missCount + '</small>' +
+        '</button>' +
       '</div>'
     );
-    var activeCount = (filterEl !== 'all' ? 1 : 0) + (filterRar !== 'all' ? 1 : 0) + (filterEx !== 'all' ? 1 : 0) + (filterFav ? 1 : 0);
+    var activeCount = (filterEl !== 'all' ? 1 : 0) + (filterRar !== 'all' ? 1 : 0) + (filterEx !== 'all' ? 1 : 0) + (filterFav ? 1 : 0) + (filterMissing ? 1 : 0);
     return (
       '<div class="dex-filters' + (filtersCollapsed ? ' is-collapsed' : '') + '" role="group" aria-label="도감 필터">' +
         '<div class="dex-filter-head">' +
@@ -1075,7 +1091,7 @@
     return false;
   }
   function isFilteredAny() {
-    return filterEl !== 'all' || filterRar !== 'all' || filterEx !== 'all' || filterFav || normSearch(searchQuery).length > 0;
+    return filterEl !== 'all' || filterRar !== 'all' || filterEx !== 'all' || filterFav || filterMissing || normSearch(searchQuery).length > 0;
   }
   function searchHTML() {
     var q = searchQuery || '';
@@ -1181,6 +1197,7 @@
         if (filterEx === 'normal' && cardIsEx) continue;
       }
       if (filterFav && !favHas(card.id)) continue;
+      if (filterMissing && getCount(card.id) > 0) continue;
       if (!matchesSearch(card)) continue;
       out.push(card);
     }
@@ -1209,7 +1226,7 @@
           '<div class="dex-empty-ico" aria-hidden="true">' +
             '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4l4.4 4.4"/></svg>' +
           '</div>' +
-          '<div>' + (filterFav && !favValidCount() ? '아직 즐겨찾기한 카드가 없어요.<br>보유 카드 오른쪽 위 하트를 눌러 추가해 보세요.' : (filtered ? (searching ? '검색어에 맞는 카드가 없어요.' : '조건에 맞는 카드가 없어요.') : '아직 도감에 표시할 카드가 없어요.')) + '</div>' +
+          '<div>' + (filterFav && !favValidCount() ? '아직 즐겨찾기한 카드가 없어요.<br>보유 카드 오른쪽 위 하트를 눌러 추가해 보세요.' : (filtered ? (searching ? '검색어에 맞는 카드가 없어요.' : (filterMissing ? '아직 못 모은 카드가 없어요! 이 조건의 도감을 모두 채웠어요.' : '조건에 맞는 카드가 없어요.')) : '아직 도감에 표시할 카드가 없어요.')) + '</div>' +
           (filtered ? '<button type="button" class="dex-btn" data-dex-action="reset">\u21BA 필터 초기화</button>' : '') +
         '</div>'
       );
@@ -1279,12 +1296,18 @@
     filterRar = 'all';
     filterEx = 'all';
     filterFav = false;
+    filterMissing = false;
     searchQuery = '';
     play('tap');
     draw();
   }
   function toggleFavFilter() {
     filterFav = !filterFav;
+    play('tap');
+    draw();
+  }
+  function toggleMissingFilter() {
+    filterMissing = !filterMissing;
     play('tap');
     draw();
   }
@@ -1466,6 +1489,7 @@
     if (act === 'reset') { resetFilters(); return; }
     if (act === 'clear-search') { clearSearch(); return; }
     if (act === 'toggle-fav') { toggleFavFilter(); return; }
+    if (act === 'toggle-missing') { toggleMissingFilter(); return; }
     if (act === 'toggle-filters') {
       filtersCollapsed = !filtersCollapsed;
       try { localStorage.setItem('dk_dex_filters_collapsed_v1', filtersCollapsed ? '1' : '0'); } catch (err) {}
@@ -1527,6 +1551,7 @@
     filterRar = 'all';
     filterEx = 'all';
     filterFav = false;
+    filterMissing = false;
     searchQuery = '';
 
     draw();
