@@ -2895,7 +2895,7 @@
     var oldHand = S.root.querySelector ? S.root.querySelector('.btl-hand') : null;
     var sl = oldHand ? oldHand.scrollLeft : 0;
     S.root.innerHTML = htmlForScreen();
-    syncTopbarBadge(S.screen === 'lobby', getStats());
+    syncTopbarBadge(S.screen === 'lobby', readStats());
     if (sl) {
       var nh = S.root.querySelector ? S.root.querySelector('.btl-hand') : null;
       if (nh) nh.scrollLeft = sl;
@@ -4726,7 +4726,7 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
     if (!window._btlTopbarObs) {
       window._btlTopbarObs = new MutationObserver(function () {
         var inside = !!(S.root && document.body.contains(S.root));
-        syncTopbarBadge(inside && S.screen === 'lobby', getStats());
+        syncTopbarBadge(inside && S.screen === 'lobby', readStats());
       });
       var m = document.getElementById('main');
       if (m) window._btlTopbarObs.observe(m, { childList: true });
