@@ -753,6 +753,21 @@
       side.deck = shuffle(side.deck.concat(hand));
       hand = [];
     }
+    // 40회 재셔플 후에도 기본 카드가 없으면 덱에서 직접 1장 교환해 최소 1장을 100% 보장
+    var finalHasBasic = false;
+    for (var fh = 0; fh < hand.length; fh++) if (isBasicCard(hand[fh].card)) { finalHasBasic = true; break; }
+    if (!finalHasBasic && side.deck.length && hand.length) {
+      for (var fd = 0; fd < side.deck.length; fd++) {
+        if (isBasicCard(side.deck[fd].card)) {
+          var basicInst = side.deck.splice(fd, 1)[0];
+          var swapped = hand.pop();
+          side.deck.push(swapped);
+          side.deck = shuffle(side.deck);
+          hand.push(basicInst);
+          break;
+        }
+      }
+    }
     return hand;
   }
 
@@ -966,11 +981,21 @@
     paint();
   }
 
+  function isFirstTurnFor(b, side) {
+    if (!b) return false;
+    if (b.turnNo <= 1) return true;
+    if (side === b.player) return num(b.playerTurnCount, 0) <= 1;
+    if (side === b.aiSide) return num(b.aiTurnCount, 0) <= 1;
+    return false;
+  }
+
   function findEvolveTarget(side, stageCard) {
     var ef = stageCard && stageCard.evolvesFrom;
     if (!ef) return null;
     var b = S.B;
-    if (b && b.flags && b.flags.evolvedThisTurn) return null; // 한 턴에 한 번만 진화 가능
+    if (!b || b.setupPhase) return null;
+    if (isFirstTurnFor(b, side)) return null; // 각 플레이어의 첫 턴에는 진화 불가
+    if (b.flags && b.flags.evolvedThisTurn) return null; // 한 턴에 한 번만 진화 가능
     var cands = [];
     if (side.active) cands.push(side.active);
     for (var i = 0; i < side.bench.length; i++) cands.push(side.bench[i]);
@@ -1161,7 +1186,12 @@
         paint();
         return;
       }
-      // stage 1+ -> evolve (화폐둥 다단 진화 포함 · 1턴 1회 제한)
+      // stage 1+ -> evolve (화폐둥 다단 진화 포함 · 첫 턴 불가 · 1턴 1회 제한)
+      if (isFirstTurnFor(b, p)) {
+        toast('첫 턴에는 진화할 수 없어요!');
+        audio('tap');
+        return;
+      }
       if (b.flags && b.flags.evolvedThisTurn) {
         toast('한 턴에 한 번만 진화할 수 있어요!');
         audio('tap');
@@ -2937,8 +2967,14 @@
           if (bPick.player.hand[pi].uid === uidPick) { idxPick = pi; break; }
         }
         if (idxPick < 0) return;
+        var chosenCand = bPick.player.hand[idxPick];
+        if (!chosenCand || !isBasicCard(chosenCand.card)) {
+          toast('진화 카드는 처음에 낼 수 없어요! 기본 둥켓몬을 고르세요.');
+          audio('tap');
+          return;
+        }
         var chosen = bPick.player.hand.splice(idxPick, 1)[0];
-        chosen.playedTurn = 0;
+        chosen.enteredTurn = 0;
         bPick.player.active = chosen;
         bPick.setupPhase = false;
         bPick.tossPhase = true;
