@@ -9,7 +9,9 @@
 
   var KEY = 'dk_perf_lite_v1';
   var STYLE_ID = 'dkp-style';
-  var BTN_ID = 'dkp-lobby-btn';
+  var SETTINGS_BTN_ID = 'dk-lobby-settings-btn';
+  var SETTINGS_MODAL_ID = 'dk-settings-modal';
+  var ACC_ROW_CLASS = 'dk-lobby-acc-row';
 
   function detectLowEnd() {
     try {
@@ -61,7 +63,58 @@
       'html.dk-lite .btl-orb-glow,',
       'html.dk-lite .btl-energy-orb { animation: none !important; }',
       'html.dk-lite .btl-stage, html.dk-lite .ep-lobby { will-change: auto !important; }',
-      'html.dk-lite .ep-lobby-chip.is-lite-on { border-color: #4ade80; color: #bbf7d0; background: rgba(20, 83, 45, 0.55); }'
+      'html.dk-lite .ep-lobby-chip.is-lite-on { border-color: #4ade80; color: #bbf7d0; background: rgba(20, 83, 45, 0.55); }',
+      /* ── 로비 로그인 + 설정 버튼 같은 줄 배치 & 설정 모달 ── */
+      '.dk-lobby-acc-row { display: flex; align-items: stretch; gap: 6px; width: 100%; margin-top: 0; }',
+      '.dk-lobby-acc-row > #dka-lobby-chip { flex: 1 1 auto !important; min-width: 0 !important; width: auto !important; margin: 0 !important; }',
+      '#dk-lobby-settings-btn {',
+      '  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;',
+      '  padding: 0 14px; border-radius: 12px; cursor: pointer; white-space: nowrap;',
+      '  border: 1.5px solid rgba(212, 168, 75, 0.65);',
+      '  background: rgba(12, 18, 32, 0.9); color: #fde68a;',
+      '  font-family: "Pretendard", sans-serif; font-size: 13px; font-weight: 800;',
+      '  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32); transition: transform .12s, background .15s;',
+      '}',
+      '#dk-lobby-settings-btn:active { transform: scale(0.96); }',
+      '#dk-settings-modal[hidden] { display: none !important; }',
+      '#dk-settings-modal {',
+      '  position: fixed; inset: 0; z-index: 9500; display: flex; align-items: center; justify-content: center;',
+      '  padding: 18px; background: rgba(4, 7, 16, 0.78); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);',
+      '}',
+      '.dks-set-panel {',
+      '  width: min(340px, 100%); border-radius: 18px; padding: 18px 16px 14px;',
+      '  background: linear-gradient(160deg, #162246 0%, #0b1024 100%);',
+      '  border: 1.8px solid rgba(247, 207, 95, 0.78); box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);',
+      '  color: #f8fafc; font-family: "Pretendard", sans-serif;',
+      '}',
+      '.dks-set-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }',
+      '.dks-set-title { font-family: "Do Hyeon", "Pretendard", sans-serif; font-size: 21px; color: #ffe285; letter-spacing: .02em; }',
+      '.dks-set-close {',
+      '  width: 30px; height: 30px; border-radius: 999px; border: 1px solid rgba(148,163,184,.45);',
+      '  background: rgba(15,23,42,.85); color: #e2e8f0; font-size: 16px; line-height: 1; cursor: pointer;',
+      '}',
+      '.dks-set-row {',
+      '  display: flex; align-items: center; justify-content: space-between; gap: 12px;',
+      '  padding: 12px; border-radius: 13px; margin-bottom: 9px;',
+      '  background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.25);',
+      '}',
+      '.dks-set-label { font-size: 14px; font-weight: 800; color: #f8fafc; margin-bottom: 2px; }',
+      '.dks-set-desc { font-size: 11px; color: #94a3b8; line-height: 1.35; }',
+      '.dks-set-toggle {',
+      '  flex: 0 0 auto; min-width: 72px; height: 34px; padding: 0 12px; border-radius: 999px;',
+      '  border: 1.5px solid rgba(148, 163, 184, 0.45); background: rgba(30, 41, 59, 0.9); color: #cbd5e1;',
+      '  font-size: 12px; font-weight: 900; cursor: pointer; transition: all .15s;',
+      '}',
+      '.dks-set-toggle.is-on {',
+      '  border-color: #4ade80; background: linear-gradient(135deg, #16a34a, #15803d); color: #fff;',
+      '  box-shadow: 0 0 12px rgba(74, 222, 128, 0.35);',
+      '}',
+      '.dks-set-done {',
+      '  width: 100%; height: 38px; margin-top: 4px; border-radius: 11px;',
+      '  border: 1.5px solid rgba(247, 207, 95, 0.72);',
+      '  background: linear-gradient(135deg, #eab308, #ca8a04); color: #1e1b0e;',
+      '  font-size: 13.5px; font-weight: 900; cursor: pointer;',
+      '}'
     ].join('\n');
     var st = document.createElement('style');
     st.id = STYLE_ID;
@@ -73,13 +126,97 @@
     var root = document.documentElement;
     if (isLite) root.classList.add('dk-lite');
     else root.classList.remove('dk-lite');
-    var btn = document.getElementById(BTN_ID);
-    if (btn) {
-      btn.textContent = isLite ? '경량 ON' : '경량 OFF';
-      btn.setAttribute('aria-pressed', isLite ? 'true' : 'false');
-      if (isLite) btn.classList.add('is-lite-on');
-      else btn.classList.remove('is-lite-on');
+    syncSettingsUI();
+  }
+
+  function isBgmOn() {
+    try {
+      if (window.GameAudio && typeof window.GameAudio.isBgmMuted === 'function') {
+        return !window.GameAudio.isBgmMuted();
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  function syncSettingsUI() {
+    var liteBtn = document.getElementById('dks-toggle-lite');
+    if (liteBtn) {
+      liteBtn.textContent = isLite ? 'ON' : 'OFF';
+      liteBtn.classList.toggle('is-on', isLite);
+      liteBtn.setAttribute('aria-pressed', isLite ? 'true' : 'false');
     }
+    var bgmBtn = document.getElementById('dks-toggle-bgm');
+    if (bgmBtn) {
+      var bgmOn = isBgmOn();
+      bgmBtn.textContent = bgmOn ? 'ON' : 'OFF';
+      bgmBtn.classList.toggle('is-on', bgmOn);
+      bgmBtn.setAttribute('aria-pressed', bgmOn ? 'true' : 'false');
+    }
+  }
+
+  function ensureSettingsModal() {
+    var m = document.getElementById(SETTINGS_MODAL_ID);
+    if (m) return m;
+    m = document.createElement('div');
+    m.id = SETTINGS_MODAL_ID;
+    m.hidden = true;
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-modal', 'true');
+    m.setAttribute('aria-label', '게임 설정');
+    m.innerHTML =
+      '<div class="dks-set-panel">' +
+        '<div class="dks-set-head">' +
+          '<span class="dks-set-title">⚙️ 설정</span>' +
+          '<button type="button" class="dks-set-close" id="dks-set-close" aria-label="닫기">✕</button>' +
+        '</div>' +
+        '<div class="dks-set-row">' +
+          '<div>' +
+            '<div class="dks-set-label">경량 모드</div>' +
+            '<div class="dks-set-desc">블러·그림자·장식 애니메이션을 줄여 렉을 완화해요</div>' +
+          '</div>' +
+          '<button type="button" class="dks-set-toggle" id="dks-toggle-lite" aria-pressed="false">OFF</button>' +
+        '</div>' +
+        '<div class="dks-set-row">' +
+          '<div>' +
+            '<div class="dks-set-label">배경음악 (브금)</div>' +
+            '<div class="dks-set-desc">로비·뽑기·배틀·덱·도감 브금을 켜거나 꺼요</div>' +
+          '</div>' +
+          '<button type="button" class="dks-set-toggle" id="dks-toggle-bgm" aria-pressed="true">ON</button>' +
+        '</div>' +
+        '<button type="button" class="dks-set-done" id="dks-set-done">닫기</button>' +
+      '</div>';
+    document.body.appendChild(m);
+
+    function close() { m.hidden = true; }
+    m.addEventListener('click', function (ev) { if (ev.target === m) close(); });
+    m.querySelector('#dks-set-close').addEventListener('click', close);
+    m.querySelector('#dks-set-done').addEventListener('click', close);
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && !m.hidden) close();
+    });
+    m.querySelector('#dks-toggle-lite').addEventListener('click', function () {
+      try { if (window.GameAudio && window.GameAudio.play) window.GameAudio.play('tap'); } catch (e) {}
+      isLite = !isLite;
+      saveMode(isLite);
+      applyMode();
+    });
+    m.querySelector('#dks-toggle-bgm').addEventListener('click', function () {
+      try {
+        if (window.GameAudio && typeof window.GameAudio.toggleBgmMute === 'function') {
+          window.GameAudio.toggleBgmMute();
+        }
+        if (window.GameAudio && window.GameAudio.play) window.GameAudio.play('tap');
+      } catch (e) {}
+      syncSettingsUI();
+    });
+    syncSettingsUI();
+    return m;
+  }
+
+  function openSettingsModal() {
+    var m = ensureSettingsModal();
+    syncSettingsUI();
+    m.hidden = false;
   }
 
   function optimizeImg(img) {
@@ -117,29 +254,57 @@
     } catch (e) {}
   }
 
-  function mountLobbyToggle() {
-    var actions = document.querySelector('#ep-lobby .ep-lobby-top-actions');
-    if (!actions || document.getElementById(BTN_ID)) return;
-    var btn = document.createElement('button');
-    btn.id = BTN_ID;
-    btn.type = 'button';
-    btn.className = 'ep-lobby-chip';
-    btn.title = '저사양 폰 렉 줄이기 (블러/그림자/애니메이션 완화)';
-    btn.addEventListener('click', function () {
-      try { if (window.GameAudio && window.GameAudio.play) window.GameAudio.play('tap'); } catch (e) {}
-      isLite = !isLite;
-      saveMode(isLite);
-      applyMode();
+  function mountLobbySettings() {
+    var top = document.querySelector('#ep-lobby .ep-lobby-top');
+    if (!top) return;
+    // 예전 상단 바 버튼이 혹시 남아 있으면 제거
+    var oldLite = document.getElementById('dkp-lobby-btn');
+    if (oldLite && oldLite.parentNode) oldLite.parentNode.removeChild(oldLite);
+    var oldBgm = document.getElementById('lobby-btn-bgm');
+    if (oldBgm && oldBgm.parentNode) oldBgm.parentNode.removeChild(oldBgm);
+
+    var chip = document.getElementById('dka-lobby-chip');
+    var row = top.querySelector('.' + ACC_ROW_CLASS);
+    if (!row) {
+      row = document.createElement('div');
+      row.className = ACC_ROW_CLASS;
+      top.appendChild(row);
+    }
+    if (chip && chip.parentNode !== row) {
+      row.insertBefore(chip, row.firstChild);
+    }
+    var btn = document.getElementById(SETTINGS_BTN_ID);
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = SETTINGS_BTN_ID;
+      btn.type = 'button';
+      btn.textContent = '⚙️ 설정';
+      btn.title = '경량 모드 · 배경음악 설정';
+      btn.addEventListener('click', function () {
+        try { if (window.GameAudio && window.GameAudio.play) window.GameAudio.play('tap'); } catch (e) {}
+        openSettingsModal();
+      });
+    }
+    if (btn.parentNode !== row) row.appendChild(btn);
+  }
+
+  function watchLobbyAccountRow() {
+    var top = document.querySelector('#ep-lobby .ep-lobby-top');
+    if (!top || typeof MutationObserver !== 'function') return;
+    var mo = new MutationObserver(function () {
+      var chip = document.getElementById('dka-lobby-chip');
+      var row = top.querySelector('.' + ACC_ROW_CLASS);
+      if (chip && (!row || chip.parentNode !== row)) mountLobbySettings();
     });
-    actions.insertBefore(btn, actions.firstChild);
-    applyMode();
+    mo.observe(top, { childList: true });
   }
 
   injectStyles();
   applyMode();
 
   function boot() {
-    mountLobbyToggle();
+    mountLobbySettings();
+    watchLobbyAccountRow();
     startImgObserver();
   }
 
@@ -148,6 +313,7 @@
 
   window.DungketPerf = {
     isLite: function () { return isLite; },
-    setLite: function (on) { isLite = !!on; saveMode(isLite); applyMode(); }
+    setLite: function (on) { isLite = !!on; saveMode(isLite); applyMode(); },
+    openSettings: openSettingsModal
   };
 })();
