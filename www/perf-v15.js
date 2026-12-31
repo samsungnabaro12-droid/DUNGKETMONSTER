@@ -66,7 +66,7 @@
       'html.dk-lite .ep-lobby-chip.is-lite-on { border-color: #4ade80; color: #bbf7d0; background: rgba(20, 83, 45, 0.55); }',
       /* ── 로비 로그인 + 설정 버튼 같은 줄 배치 & 설정 모달 ── */
       '.dk-lobby-acc-row { display: flex; align-items: stretch; gap: 6px; width: 100%; margin-top: 0; }',
-      '.dk-lobby-acc-row > #dka-lobby-chip { flex: 1 1 auto !important; min-width: 0 !important; width: auto !important; margin: 0 !important; }',
+      '.dk-lobby-acc-row > #dka-lobby-chip { flex: 1 1 auto !important; min-width: 0 !important; max-width: none !important; width: auto !important; margin: 0 !important; }',
       '#dk-lobby-settings-btn {',
       '  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;',
       '  padding: 0 14px; border-radius: 12px; cursor: pointer; white-space: nowrap;',
