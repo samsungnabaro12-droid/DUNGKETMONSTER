@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#101216">
+  <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="둥켓몬 카드게임">
+  <title>둥켓몬 카드게임</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Noto+Serif+KR:wght@600;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=1.6.4">
+</head>
+<body>
+  <!-- ── 게임 시작 타이틀 화면 ── -->
+  <div id="ep-title-screen" class="ep-title-screen" role="dialog" aria-label="둥켓몬 카드게임 타이틀">
+    <div class="ep-title-art" id="ep-title-art">
+      <img class="ep-title-poster" src="assets/title-screen.jpg" alt="둥켓몬 카드게임 공식 포스터" draggable="false">
+      <button type="button" id="ep-start-btn" class="ep-start-btn" onclick="try{if(window.GameAudio){window.GameAudio.play('start');window.GameAudio.playBgm('lobby');}}catch(e){}var el=document.getElementById('ep-title-screen');if(el){el.classList.add('is-hide');setTimeout(function(){el.remove();},380);}">게임 시작</button>
+      <span class="ep-title-ver" aria-label="버전 1.6">v1.6</span>
+    </div>
+  </div>
+  <script>
+    /* 타이틀: 공식 포스터를 3초 동안 아무것도 가리지 않고 보여준 뒤, 얼굴 입에서 '게임 시작' 버튼이 톡 튀어나옵니다. */
+    (function () {
+      var titleEl = document.getElementById('ep-title-screen');
+      if (!titleEl) return;
+      window.__epTitlePopTimer = setTimeout(function () {
+        titleEl.classList.add('is-pop');
+      }, 3000);
+    })();
+  </script>
+
+  <!-- ── v1.2 네이비·골드 라운지 로비 ── -->
+  <div id="ep-lobby" class="ep-lobby" role="region" aria-label="둥켓몬 카드게임 로비">
+    <div class="ep-lobby-stage">
+      <div class="ep-lobby-vignette" aria-hidden="true"></div>
+
+      <header class="ep-lobby-top">
+        <div class="ep-lobby-bar">
+          <span class="ep-lobby-brand">둥켓몬 카드게임 <span class="dk-lobby-ver">v1.6</span></span>
+          <div class="ep-lobby-top-actions">
+            <button type="button" class="ep-lobby-chip" id="lobby-btn-bgm" aria-pressed="false" title="배경음악 켜기/끄기">브금 ON</button>
+            <button type="button" class="ep-lobby-chip ep-lobby-chip--gold" id="lobby-btn-updates">업데이트</button>
+            <button type="button" class="ep-lobby-chip" id="lobby-btn-missions">도전과제</button>
+          </div>
+        </div>
+        <div class="ep-lobby-res" aria-label="보유 재화">
+          <div class="ep-lobby-res-pill is-coin"><span>코인</span><strong id="lobby-res-coin">0</strong></div>
+          <div class="ep-lobby-res-pill is-ticket"><span>티켓</span><strong id="lobby-res-ticket">0</strong></div>
+          <div class="ep-lobby-res-pill is-dust"><span>가루</span><strong id="lobby-res-dust">0</strong></div>
+          <div class="ep-lobby-res-pill is-kadoong"><span>카둥</span><strong id="lobby-res-kadoong">0</strong></div>
+        </div>
+      </header>
+
+      <div class="ep-lobby-spacer" aria-hidden="true">
+        <button type="button" class="ep-lobby-tip" id="ep-lobby-tip" aria-live="polite" title="눌러서 다음 훈수 보기">
+          <span class="ep-lobby-tip-text" id="ep-lobby-tip-text"></span>
+        </button>
+      </div>
+
+      <div class="ep-lobby-controls">
+        <div class="ep-lobby-hero-row">
+          <button type="button" class="ep-lobby-hero is-gacha" data-lobby-go="gacha">
+            <strong>뽑기</strong>
+            <span>카드팩 열기 · 6종</span>
+          </button>
+          <button type="button" class="ep-lobby-hero is-battle" data-lobby-go="battle">
+            <strong>배틀</strong>
+            <span>싱글 AI 배틀</span>
+          </button>
+        </div>
+
+        <div class="ep-lobby-sub-row">
+          <button type="button" class="ep-lobby-sub" data-lobby-go="upgrade">강화</button>
+          <button type="button" class="ep-lobby-sub" data-lobby-go="deck">덱</button>
+          <button type="button" class="ep-lobby-sub" data-lobby-go="dex">도감</button>
+          <button type="button" class="ep-lobby-sub is-shop" id="lobby-btn-shop">상점</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell" id="app-shell">
+
+    <!-- ── 상단 슬림 헤더 ── -->
+    <header class="topbar" id="topbar">
+      <div class="topbar-inner">
+        <div class="brand" aria-label="둥켓몬 카드게임">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="6.2" y="3.4" width="11.6" height="17.2" rx="2.2"/><path d="M12 8.1l1.35 2.55L15.9 12l-2.55 1.35L12 15.9l-1.35-2.55L8.1 12l2.55-1.35z" fill="currentColor" stroke="none"/></svg>
+          </span>
+          <h1 class="brand-name">둥켓몬 카드게임</h1>
+        </div>
+
+        <div class="res-pills" id="res-pills" role="group" aria-label="보유 재화">
+          <div class="res-pill res-coin" title="코인">
+            <span class="res-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span class="res-label">코인</span>
+            <strong class="res-val" id="res-coin">0</strong>
+          </div>
+          <div class="res-pill res-ticket" title="팩 티켓">
+            <span class="res-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3.6 8.4A1.4 1.4 0 0 1 5 7h14a1.4 1.4 0 0 1 1.4 1.4v2a1.7 1.7 0 0 0 0 3.2v2A1.4 1.4 0 0 1 19 17H5a1.4 1.4 0 0 1-1.4-1.4v-2a1.7 1.7 0 0 0 0-3.2z"/><path d="M14.6 7.4v9.2" stroke-dasharray="1.6 2.1"/></svg>
+            </span>
+            <span class="res-label">티켓</span>
+            <strong class="res-val" id="res-ticket">0</strong>
+          </div>
+          <div class="res-pill res-dust" title="강화 가루">
+            <span class="res-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3.4l2.1 6.5 6.5 2.1-6.5 2.1L12 20.6l-2.1-6.5L3.4 12l6.5-2.1z"/></svg>
+            </span>
+            <span class="res-label">가루</span>
+            <strong class="res-val" id="res-dust">0</strong>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="top-btn top-btn-lobby" id="btn-lobby" aria-label="로비로 이동" title="로비">
+            <span class="top-btn-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-6h5v6"/></svg>
+            </span>
+            <span class="top-btn-lobby-label">로비</span>
+          </button>
+          <button type="button" class="top-btn top-btn-icon top-btn-updates" id="btn-updates" aria-label="업데이트 정보" aria-haspopup="dialog" title="업데이트 정보">
+            <span class="top-btn-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            </span>
+          </button>
+          <button type="button" class="top-btn" id="btn-missions" aria-label="도전과제" aria-haspopup="dialog">
+            <span class="top-btn-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.8" width="14" height="15.6" rx="2.2"/><path d="M9 4.8V4a1.3 1.3 0 0 1 1.3-1.3h3.4A1.3 1.3 0 0 1 15 4v.8"/><path d="M8.8 10.6h6.4M8.8 14.2h4.6"/></svg>
+            </span>
+            <span class="top-btn-text">도전과제</span>
+            <span class="notify-dot" id="mission-dot" hidden></span>
+          </button>
+          <button type="button" class="top-btn top-btn-icon" id="btn-mute" aria-label="효과음 끄기" aria-pressed="false" title="효과음 끄기">
+            <span class="top-btn-ico" id="mute-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ── 현재 탭 콘텐츠 ── -->
+    <main class="main" id="main" role="tabpanel" tabindex="-1">
+      <section class="tab-fallback" role="status" aria-live="polite">
+        <div class="tab-fallback-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><rect x="5.4" y="2.8" width="13.2" height="18.4" rx="2.2"/><path d="M12 8.4l1.25 2.35L15.6 12l-2.35 1.25L12 15.6l-1.25-2.35L8.4 12l2.35-1.25z"/></svg>
+        </div>
+        <h2 class="tab-fallback-title">둥켓몬 카드게임</h2>
+        <p class="tab-fallback-msg">카드를 불러오고 있어요…</p>
+      </section>
+    </main>
+
+    <!-- ── 하단 5탭 내비게이션 ── -->
+    <nav class="bottom-nav" id="bottom-nav" aria-label="주요 메뉴">
+      <div class="bottom-nav-inner" role="tablist" aria-label="화면 전환">
+        <button type="button" class="nav-btn is-active" data-tab="gacha" role="tab" aria-selected="true" aria-controls="main">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.3L12 4.2l8 4.1v7.4L12 19.8l-8-4.1z"/><path d="M4 8.3l8 4.2 8-4.2"/><path d="M12 12.5v7.3"/></svg>
+          </span>
+          <span class="nav-label">가챠</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="battle" role="tab" aria-selected="false" aria-controls="main" tabindex="-1">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.6 16.9l-10-10V4h2.9l10 10"/><path d="M13.2 18.3l5.1-5.1"/><path d="M16 16l3.3 3.3"/><path d="M19 20.4l1.4-1.4"/><path d="M14.6 7.1l3.6-3.6h2.9v2.9l-3.6 3.6"/><path d="M5.2 14.2l4.6 4.6"/><path d="M7.4 16.4l-3 3"/><path d="M3.4 19.6l1.4 1.4"/></svg>
+          </span>
+          <span class="nav-label">배틀</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="upgrade" role="tab" aria-selected="false" aria-controls="main" tabindex="-1">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.4 14.2L12 8.6l5.6 5.6"/><path d="M6.4 19.4L12 13.8l5.6 5.6"/></svg>
+          </span>
+          <span class="nav-label">강화</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="deck" role="tab" aria-selected="false" aria-controls="main" tabindex="-1">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3.4" width="11.2" height="14.8" rx="2"/><path d="M15.4 20.6H6.4A2.2 2.2 0 0 1 4.2 18.4V8.2"/></svg>
+          </span>
+          <span class="nav-label">덱</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="dex" role="tab" aria-selected="false" aria-controls="main" tabindex="-1">
+          <span class="nav-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.6C10.6 5.4 8.4 4.9 4.8 5.1v12.7c3.6-.2 5.8.3 7.2 1.5 1.4-1.2 3.6-1.7 7.2-1.5V5.1c-3.6-.2-5.8.3-7.2 1.5z"/><path d="M12 6.6v12.7"/></svg>
+          </span>
+          <span class="nav-label">도감</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ── 카드 확대 모달 ── -->
+  <div class="modal card-modal" id="card-modal" hidden role="dialog" aria-modal="true" aria-labelledby="card-modal-title">
+    <div class="modal-backdrop" data-card-close></div>
+    <div class="card-modal-panel" role="document">
+      <button type="button" class="modal-close" id="card-modal-close" data-card-close aria-label="카드 확대 닫기">✕</button>
+      <div class="card-modal-content" id="card-modal-content"></div>
+    </div>
+  </div>
+
+  <!-- ── 일일 미션 모달 ── -->
+  <div class="modal missions-modal" id="missions-modal" hidden role="dialog" aria-modal="true" aria-labelledby="missions-title">
+    <div class="modal-backdrop" data-missions-close></div>
+    <div class="modal-panel missions-panel" role="document">
+      <div class="modal-head">
+        <div class="modal-head-text">
+          <h2 class="modal-title" id="missions-title">도전과제</h2>
+          <p class="modal-subtitle">도전과제를 달성하고 보상을 받아 가세요.</p>
+        </div>
+        <button type="button" class="modal-close modal-close--inline" data-missions-close aria-label="도전과제 닫기">✕</button>
+      </div>
+      <div class="modal-body" id="missions-body"></div>
+    </div>
+  </div>
+
+  <!-- ── 업데이트 정보 모달 ── -->
+  <div class="modal updates-modal" id="updates-modal" hidden role="dialog" aria-modal="true" aria-labelledby="updates-title">
+    <div class="modal-backdrop" data-updates-close></div>
+    <div class="modal-panel updates-panel" role="document">
+      <div class="modal-head">
+        <div class="modal-head-text">
+          <h2 class="modal-title" id="updates-title">업데이트 정보</h2>
+          <p class="modal-subtitle">둥켓몬 카드게임 버전별 패치 노트</p>
+        </div>
+        <button type="button" class="modal-close modal-close--inline" data-updates-close aria-label="업데이트 정보 닫기">✕</button>
+      </div>
+      <div class="modal-body updates-body" id="updates-body"></div>
+    </div>
+  </div>
+
+  <!-- ── 토스트 ── -->
+  <div class="toast-root" id="toast-root" aria-live="polite" aria-atomic="false"></div>
+
+  <noscript>
+    <div class="noscript-note">둥켓몬 카드게임을 즐기려면 JavaScript를 켜 주세요.</div>
+  </noscript>
+
+  <!-- 스크립트 로드 순서 고정: 카드 데이터 → 상태 → 오디오 → 탭 모듈 → 앱 셸 -->
+  <script src="cards.js?v=1.6.10"></script>
+  <script src="cards-v12.js?v=1.2"></script>
+  <script src="cards-v14.js?v=1.4.0"></script>
+  <script src="cards-v15-crown.js?v=1.5.8"></script>
+  <script src="state.js?v=1.6.0"></script>
+  <script src="audio.js?v=1.2.11"></script>
+  <script src="tab-gacha.js?v=1.6.6"></script>
+  <script src="tab-dex.js?v=1.3.11"></script>
+  <script src="tab-upgrade.js?v=1.3.11"></script>
+  <script src="tab-battle.js?v=1.6.11"></script>
+  <script src="tab-deck.js?v=1.3.11"></script>
+  <script src="challenges-v14.js?v=1.4.3"></script>
+  <script src="smug-ad-v14.js?v=1.6.10"></script>
+  <script src="perf-v15.js?v=1.5.2"></script>
+  <script src="app.js?v=1.6.12"></script>
+  <script src="pvp.js?v=1.5.0"></script>
+  <script src="features.js?v=1.3.11"></script>
+  <script src="account.js?v=1.6.10"></script>
+  <script src="feedback-v15.js?v=1.5.10"></script>
+  <script src="slap-v15.js?v=1.6.5"></script>
+  <script src="shop-v16.js?v=1.6.6"></script>
+</body>
+</html>
