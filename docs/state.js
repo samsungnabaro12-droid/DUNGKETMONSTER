@@ -66,7 +66,8 @@
     C: { id: 'C', dustValue: 15, packWeight: 62 },
     R: { id: 'R', dustValue: 40, packWeight: 24 },
     SR: { id: 'SR', dustValue: 100, packWeight: 10 },
-    UR: { id: 'UR', dustValue: 250, packWeight: 4 }
+    UR: { id: 'UR', dustValue: 250, packWeight: 4 },
+    CROWN: { id: 'CROWN', dustValue: 1000, packWeight: 0.01 }
   };
   var FALLBACK_MISSIONS = [
     { id: 'open_pack', title: '팩 1회 열기', target: 1, reward: { coins: 60, tickets: 0, dust: 15 } },
@@ -824,7 +825,7 @@
 
   function rollRarity() {
     var rar = rarities();
-    var order = ['C', 'R', 'SR', 'UR'];
+    var order = ['C', 'R', 'SR', 'UR', 'CROWN'];
     var total = 0;
     var i;
     for (i = 0; i < order.length; i++) {
