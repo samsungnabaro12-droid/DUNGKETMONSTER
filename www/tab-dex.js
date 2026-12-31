@@ -803,6 +803,7 @@
   var unsub = null;
   var filterEl = 'all';
   var filterRar = 'all';
+  var filterEx = 'all'; // 'all' | 'normal' | 'ex'
   var filterFav = false;
   var searchQuery = '';
   var modalEl = null;
@@ -966,11 +967,27 @@
         '</button>'
       );
     }
+    var exDefs = [
+      { id: 'all', label: '전체', color: '#94a3b8' },
+      { id: 'normal', label: '일반', color: '#60a5fa' },
+      { id: 'ex', label: 'EX', color: '#facc15' }
+    ];
+    var exChips = '';
+    for (var x = 0; x < exDefs.length; x++) {
+      var xd = exDefs[x];
+      var xAct = filterEx === xd.id;
+      exChips += (
+        '<button type="button" class="dex-chip dex-chip-ex' + (xAct ? ' is-active' : '') + '" data-dex-filter="ex" data-val="' + xd.id + '" aria-pressed="' + (xAct ? 'true' : 'false') + '" aria-label="' + xd.label + ' 카드만 보기" style="--chip:' + xd.color + '">' +
+          (xd.id === 'ex' ? '<i class="dex-rar-dot" aria-hidden="true"></i>' : '') + xd.label +
+        '</button>'
+      );
+    }
     var favChip = (
-      '<div class="dex-filter-row" role="group" aria-label="즐겨찾기 필터">' +
+      '<div class="dex-filter-row" role="group" aria-label="즐겨찾기 · EX 필터">' +
         '<button type="button" class="dex-chip dex-chip-fav' + (filterFav ? ' is-active' : '') + '" data-dex-action="toggle-fav" aria-pressed="' + (filterFav ? 'true' : 'false') + '" aria-label="즐겨찾기한 카드만 보기">' +
           heartSVG(filterFav) + '<span>즐겨찾기</span><small>' + favValidCount() + '</small>' +
         '</button>' +
+        exChips +
       '</div>'
     );
     return (
@@ -999,7 +1016,7 @@
     return false;
   }
   function isFilteredAny() {
-    return filterEl !== 'all' || filterRar !== 'all' || filterFav || normSearch(searchQuery).length > 0;
+    return filterEl !== 'all' || filterRar !== 'all' || filterEx !== 'all' || filterFav || normSearch(searchQuery).length > 0;
   }
   function searchHTML() {
     var q = searchQuery || '';
@@ -1099,6 +1116,11 @@
         if (cardKind !== 'monster' || card.element !== filterEl) continue;
       }
       if (filterRar !== 'all' && String(card.rarity || '').toUpperCase() !== filterRar) continue;
+      if (filterEx !== 'all') {
+        var cardIsEx = !!(card.isEx || /\bEX\b/i.test(String(card.name || '')));
+        if (filterEx === 'ex' && !cardIsEx) continue;
+        if (filterEx === 'normal' && cardIsEx) continue;
+      }
       if (filterFav && !favHas(card.id)) continue;
       if (!matchesSearch(card)) continue;
       out.push(card);
@@ -1171,6 +1193,8 @@
     } else if (kind === 'rar') {
       var v = String(val || 'ALL').toUpperCase();
       filterRar = (v === 'ALL') ? 'all' : v;
+    } else if (kind === 'ex') {
+      filterEx = (val === 'normal' || val === 'ex') ? val : 'all';
     }
     play('tap');
     draw();
@@ -1194,6 +1218,7 @@
   function resetFilters() {
     filterEl = 'all';
     filterRar = 'all';
+    filterEx = 'all';
     filterFav = false;
     searchQuery = '';
     play('tap');
@@ -1434,6 +1459,7 @@
 
     filterEl = 'all';
     filterRar = 'all';
+    filterEx = 'all';
     filterFav = false;
     searchQuery = '';
 
