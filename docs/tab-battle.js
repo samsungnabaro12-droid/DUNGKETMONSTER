@@ -2092,12 +2092,6 @@
 
     var heroSwordSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f5d988" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>';
     return '<div class="btl-lobby">' +
-      '<div class="btl-top-strip">' +
-        '<span class="btl-ts-ai">AI</span>' +
-        '<span class="btl-ts-stat"><b>' + stats.wins + '승 ' + stats.losses + '패</b></span>' +
-        '<span class="btl-ts-stat">연승 <b class="' + (stats.streak > 0 ? 'is-hot' : '') + '">' + stats.streak + '</b></span>' +
-        '<span class="btl-ts-stat">최고 <b>' + Math.max(stats.best, stats.streak) + '</b></span>' +
-      '</div>' +
       '<div class="btl-title-row">' +
         '<div class="btl-compact-left">' +
           '<span class="btl-compact-ico">' + heroSwordSvg + '</span>' +
@@ -2868,11 +2862,40 @@
   /* ======================================================================
    *  Painting
    * ====================================================================== */
+  function syncTopbarBadge(show, stats) {
+    try {
+      var topInner = document.querySelector('#topbar .topbar-inner');
+      if (!topInner) return;
+      var el = document.getElementById('btl-topbar-badge');
+      if (!show) {
+        if (el) el.style.display = 'none';
+        return;
+      }
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'btl-topbar-badge';
+        el.className = 'btl-topbar-badge';
+        topInner.appendChild(el);
+      }
+      var st = stats || { wins: 0, losses: 0, streak: 0, best: 0 };
+      var best = Math.max(st.best || 0, st.streak || 0);
+      el.style.display = 'flex';
+      el.innerHTML =
+        '<span class="btl-tb-ai">AI</span>' +
+        '<span class="btl-tb-stats">' +
+          '<b>' + (st.wins || 0) + '승 ' + (st.losses || 0) + '패</b>' +
+          ' · 연승 <b class="' + ((st.streak || 0) > 0 ? 'is-hot' : '') + '">' + (st.streak || 0) + '</b>' +
+          ' · 최고 <b>' + best + '</b>' +
+        '</span>';
+    } catch (e) {}
+  }
+
   function paint() {
     if (!S.root) return;
     var oldHand = S.root.querySelector ? S.root.querySelector('.btl-hand') : null;
     var sl = oldHand ? oldHand.scrollLeft : 0;
     S.root.innerHTML = htmlForScreen();
+    syncTopbarBadge(S.screen === 'lobby', getStats());
     if (sl) {
       var nh = S.root.querySelector ? S.root.querySelector('.btl-hand') : null;
       if (nh) nh.scrollLeft = sl;
@@ -4592,23 +4615,27 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
 .btl-screen svg.tcg-art-fallback[style*="display: none"],
 .btl-overlay svg.tcg-art-fallback[style*="display:none"],
 .btl-overlay svg.tcg-art-fallback[style*="display: none"] { display: none !important; }
-/* v1.7.1: 진짜 맨 위 맨 우측 (AI · 전적 · 연승 · 최고) + AI 배틀 줄 맨 오른쪽 중간 크기 멀티 버튼 */
-.btl-top-strip {
-  display: flex; align-items: center; justify-content: flex-end; gap: 5px;
-  margin: -2px 0 4px; width: 100%; flex-wrap: nowrap;
+/* v1.7.2: #topbar 우측 상단 빈 공간에 AI · 전적 · 연승 · 최고 배치 + AI 배틀 줄 우측 중간 크기 멀티 버튼 */
+#topbar .topbar-inner { position: relative !important; }
+.btl-topbar-badge {
+  position: absolute; right: 12px; top: 8px; z-index: 4;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
+  pointer-events: none; text-align: right; max-width: 56%;
 }
-.btl-ts-ai {
-  height: 20px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center;
-  font-family: 'Do Hyeon','Pretendard',sans-serif; font-size: 10.5px; line-height: 1;
-  border: 1px solid #93c5fd; background: linear-gradient(180deg,#2563eb,#1d4ed8); color: #fff; white-space: nowrap;
+.btl-tb-ai {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 24px; padding: 0 11px; border-radius: 999px;
+  font-family: 'Do Hyeon','Pretendard',sans-serif; font-size: 13px; line-height: 1; letter-spacing: .04em;
+  border: 1.5px solid #93c5fd; background: linear-gradient(180deg,#2563eb,#1d4ed8); color: #fff;
+  box-shadow: 0 3px 10px rgba(37,99,235,.4);
 }
-.btl-ts-stat {
-  height: 20px; padding: 0 6px; border-radius: 999px; display: inline-flex; align-items: center; gap: 2px;
-  font-size: 10px; line-height: 1; color: #cbd5e1;
-  background: rgba(15,23,42,.85); border: 1px solid rgba(148,163,184,.28); white-space: nowrap;
+.btl-tb-stats {
+  font-size: 11px; line-height: 1.15; color: #e2e8f0; white-space: nowrap;
+  padding: 2px 7px; border-radius: 999px;
+  background: rgba(15,23,42,.82); border: 1px solid rgba(148,163,184,.3);
 }
-.btl-ts-stat b { color: #f8fafc; font-weight: 800; }
-.btl-ts-stat b.is-hot { color: #fbbf24; }
+.btl-tb-stats b { color: #fff; font-weight: 800; }
+.btl-tb-stats b.is-hot { color: #fbbf24; }
 .btl-title-row {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 2px 2px 6px; margin-bottom: 2px;
@@ -4695,6 +4722,15 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
     } catch (e) {}
     container.appendChild(root);
     S.root = root;
+
+    if (!window._btlTopbarObs) {
+      window._btlTopbarObs = new MutationObserver(function () {
+        var inside = !!(S.root && document.body.contains(S.root));
+        syncTopbarBadge(inside && S.screen === 'lobby', getStats());
+      });
+      var m = document.getElementById('main');
+      if (m) window._btlTopbarObs.observe(m, { childList: true });
+    }
 
     // A finished battle stays on its result screen only until the player leaves the tab.
     if (S.screen === 'result') { S.screen = 'lobby'; S.result = null; S.B = null; }
