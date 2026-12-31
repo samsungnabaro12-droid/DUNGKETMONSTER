@@ -100,7 +100,7 @@
     R:  { id: 'R',  name: '레어', stars: 2, symbol: '◆◆',  dustValue: 40,  packWeight: 24, color: '#38bdf8' },
     SR: { id: 'SR', name: '홀로', stars: 3, symbol: '◆◆◆', dustValue: 100, packWeight: 10, color: '#a78bfa' },
     UR: { id: 'UR', name: 'EX',   stars: 4, symbol: '★',   dustValue: 250, packWeight: 4,  color: '#facc15' },
-    CROWN: { id: 'CROWN', name: '크라운', stars: 5, symbol: '👑', dustValue: 1000, packWeight: 0.01, color: '#ffe57f' }
+    CROWN: { id: 'CROWN', name: '크라운', stars: 5, symbol: '👑', dustValue: 1000, packWeight: 0.05, color: '#ffe57f' }
   };
 
   var PITY_LIMIT = 10;        // 10번째 팩마다 SR 이상 확정 (천장)

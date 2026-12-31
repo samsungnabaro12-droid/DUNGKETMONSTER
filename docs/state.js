@@ -67,7 +67,7 @@
     R: { id: 'R', dustValue: 40, packWeight: 24 },
     SR: { id: 'SR', dustValue: 100, packWeight: 10 },
     UR: { id: 'UR', dustValue: 250, packWeight: 4 },
-    CROWN: { id: 'CROWN', dustValue: 1000, packWeight: 0.01 }
+    CROWN: { id: 'CROWN', dustValue: 1000, packWeight: 0.05 }
   };
   var FALLBACK_MISSIONS = [
     { id: 'open_pack', title: '팩 1회 열기', target: 1, reward: { coins: 60, tickets: 0, dust: 15 } },
