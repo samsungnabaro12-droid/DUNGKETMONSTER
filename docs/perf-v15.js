@@ -65,10 +65,10 @@
       'html.dk-lite .btl-stage, html.dk-lite .ep-lobby { will-change: auto !important; }',
       'html.dk-lite .ep-lobby-chip.is-lite-on { border-color: #4ade80; color: #bbf7d0; background: rgba(20, 83, 45, 0.55); }',
       /* ── 로비 로그인 + 설정 버튼 같은 줄 배치 & 설정 모달 ── */
-      '.dk-lobby-acc-row { display: flex; align-items: stretch; gap: 6px; width: 100%; margin-top: 0; }',
-      '.dk-lobby-acc-row > #dka-lobby-chip { flex: 1 1 auto !important; min-width: 0 !important; max-width: none !important; width: auto !important; margin: 0 !important; }',
+      '.dk-lobby-acc-row { display: flex; align-items: stretch; justify-content: space-between; gap: 6px; width: 100%; margin-top: 0; }',
+      '.dk-lobby-acc-row > #dka-lobby-chip { flex: 0 1 auto !important; min-width: 0 !important; max-width: 74% !important; width: auto !important; margin: 0 !important; }',
       '#dk-lobby-settings-btn {',
-      '  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;',
+      '  margin-left: auto; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;',
       '  padding: 0 14px; border-radius: 12px; cursor: pointer; white-space: nowrap;',
       '  border: 1.5px solid rgba(212, 168, 75, 0.65);',
       '  background: rgba(12, 18, 32, 0.9); color: #fde68a;',
