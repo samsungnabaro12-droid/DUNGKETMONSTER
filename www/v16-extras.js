@@ -184,7 +184,7 @@
     if (document.getElementById(STYLE_ID)) return;
     var css = [
       /* 로비 하단 3버튼(고문기구 · 오늘의 숙제 · 명예의 전당) */
-      '#ep-lobby .ep-lobby-bottom-row{grid-template-columns:repeat(3,minmax(0,1fr)) !important;}',
+      '#ep-lobby .ep-lobby-bottom-row{grid-template-columns:repeat(2,minmax(0,1fr)) !important;}',
       '.dke-lobby-btn{width:100%;min-width:0;height:38px;padding:0 6px;border-radius:999px;border:1.5px solid rgba(255,226,133,.52);background:linear-gradient(180deg,rgba(28,41,70,.92),rgba(13,20,38,.94));color:#ffeab0;font-family:"Do Hyeon","Pretendard",sans-serif;font-size:12.5px;letter-spacing:.01em;white-space:nowrap;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.38);position:relative;}',
       '.dke-lobby-btn:active{transform:scale(.95);}',
       '.dke-lobby-btn.is-hof{border-color:rgba(147,197,253,.52);color:#dbeafe;}',
