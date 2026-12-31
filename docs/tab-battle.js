@@ -3642,9 +3642,9 @@
   height: 44px !important;
   border-radius: 9px !important;
 }
-.btl-mon-art > svg,
+.btl-mon-art > svg:not(.tcg-art-fallback),
 .btl-mon-art > img,
-.btl-mon-art svg.tcg-art-svg,
+.btl-mon-art svg.tcg-art-svg:not(.tcg-art-fallback),
 .btl-mon-art img.tcg-art-img {
   position: absolute !important;
   inset: 0 !important;
@@ -3762,9 +3762,9 @@
   background: #0b1324 !important;
   overflow: hidden !important;
 }
-.btl-hcard-art > svg,
+.btl-hcard-art > svg:not(.tcg-art-fallback),
 .btl-hcard-art > img,
-.btl-hcard-art svg.tcg-art-svg,
+.btl-hcard-art svg.tcg-art-svg:not(.tcg-art-fallback),
 .btl-hcard-art img.tcg-art-img {
   position: absolute !important;
   inset: 0 !important;
@@ -4094,8 +4094,8 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
   background: #0d1629 !important; overflow: hidden !important; box-shadow: none !important;
 }
 .btl-mon--bench .btl-mon-art { flex: none !important; width: 100% !important; height: 100% !important; border-radius: 4.5px !important; }
-.btl-mon-art > svg, .btl-mon-art > img,
-.btl-mon-art svg.tcg-art-svg, .btl-mon-art img.tcg-art-img,
+.btl-mon-art > svg:not(.tcg-art-fallback), .btl-mon-art > img,
+.btl-mon-art svg.tcg-art-svg:not(.tcg-art-fallback), .btl-mon-art img.tcg-art-img,
 .btl-mon-art .tcg-art-atlas-div {
   position: absolute !important; inset: 0 !important;
   width: 100% !important; height: 100% !important;
@@ -4348,8 +4348,8 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
   width: 100% !important; height: 100% !important; flex: none !important;
   border: 0 !important; border-radius: 0 !important; background: #0d1629 !important; overflow: hidden !important;
 }
-.btl-hcard-art > svg, .btl-hcard-art > img,
-.btl-hcard-art svg.tcg-art-svg, .btl-hcard-art img.tcg-art-img,
+.btl-hcard-art > svg:not(.tcg-art-fallback), .btl-hcard-art > img,
+.btl-hcard-art svg.tcg-art-svg:not(.tcg-art-fallback), .btl-hcard-art img.tcg-art-img,
 .btl-hcard-art .tcg-art-atlas-div {
   position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
   max-width: none !important; max-height: none !important; display: block !important; object-fit: cover !important;
@@ -4449,6 +4449,11 @@ html:has(.btl-screen) .btl-root { padding-bottom: 0 !important; }
 .btl-toss-result.is-first { color: #fde047; }
 .btl-toss-result.is-second { color: #7dd3fc; }
 .btl-toss-sub { font-size: 12px; font-weight: 700; color: #dbeafe; line-height: 1.4; }
+/* fallback svg는 이미지 로드 실패 시에만 보이도록 보호 (화폐둥·크라운·개별 이미지 가림 방지) */
+.btl-screen svg.tcg-art-fallback[style*="display:none"],
+.btl-screen svg.tcg-art-fallback[style*="display: none"],
+.btl-overlay svg.tcg-art-fallback[style*="display:none"],
+.btl-overlay svg.tcg-art-fallback[style*="display: none"] { display: none !important; }
 `;
 
   function injectStyle() {
