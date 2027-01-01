@@ -146,15 +146,16 @@
       var m = sd.match(/(\d+)\s*진화/);
       if (m) return parseInt(m[1], 10) || 1;
     }
-    if (card.evolvesFrom) return 1;
     var s = card.stage;
-    if (typeof s === 'number') return s;
+    if (typeof s === 'number' && s > 0) return s;
     var str = String(s == null ? '' : s).toLowerCase();
-    if (!str) return 0;
-    if (str === '1' || str === '2') return str === '1' ? 1 : 2;
-    if (str.indexOf('stage1') >= 0 || str.indexOf('stage 1') >= 0 || str.indexOf('1진화') >= 0 || str.indexOf('1단계') >= 0) return 1;
-    if (str.indexOf('stage2') >= 0 || str.indexOf('stage 2') >= 0 || str.indexOf('2진화') >= 0) return 2;
+    var sm = str.match(/^stage\s*(\d+)$/) || str.match(/^(\d+)\s*(?:진화|단계)$/) || str.match(/^(\d+)$/);
+    if (sm) {
+      var n = parseInt(sm[1], 10);
+      if (n > 0) return n;
+    }
     if (str === 'basic' || str === '기본' || str === '0') return 0;
+    if (card.evolvesFrom) return 1;
     return 0;
   }
   function isBasicCard(card) { return isMonsterCard(card) && stageOf(card) === 0; }

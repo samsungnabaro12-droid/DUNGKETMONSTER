@@ -76,9 +76,9 @@
   ];
   var PANE_IDS = ['decks', 'history', 'ach', 'dex', 'checkin'];
 
-  var RARITY_LABEL = { C: '일반', R: '레어', SR: '홀로', UR: 'EX' };
-  var RARITY_RANK = { UR: 3, SR: 2, R: 1, C: 0 };
-  var EL_LABEL = { fire: '불', water: '물', grass: '풀', lightning: '번개', dark: '어둠', psychic: '초능력', colorless: '무색' };
+  var RARITY_LABEL = { C: '일반', R: '레어', SR: '홀로', UR: 'EX', CROWN: '크라운' };
+  var RARITY_RANK = { CROWN: 4, UR: 3, SR: 2, R: 1, C: 0 };
+  var EL_LABEL = { fire: '불', water: '물', grass: '풀', lightning: '번개', dark: '어둠', psychic: '초능력', fighting: '격투', steel: '강철', dragon: '드래곤', fairy: '페어리', colorless: '무색' };
 
   var DEX_MILESTONES = [30, 50, 80, 100];
   var DEX_REWARD_FALLBACK = {

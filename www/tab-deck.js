@@ -182,14 +182,21 @@
   function isMonsterCard(card) { return !!card && kindOf(card) === 'monster'; }
   function stageOf(card) {
     if (!card) return 0;
-    if (card.evolvesFrom) return 1;
+    if (card.stageDisplay) {
+      var sd = String(card.stageDisplay);
+      var m = sd.match(/(\d+)\s*진화/);
+      if (m) return parseInt(m[1], 10) || 1;
+    }
     var s = card.stage;
-    if (typeof s === 'number') return s;
+    if (typeof s === 'number' && s > 0) return s;
     var str = String(s == null ? '' : s).toLowerCase();
-    if (!str) return 0;
-    if (str === '1' || str === '2') return str === '1' ? 1 : 2;
-    if (str.indexOf('stage1') >= 0 || str.indexOf('stage 1') >= 0 || str.indexOf('1진화') >= 0 || str.indexOf('1단계') >= 0) return 1;
-    if (str.indexOf('stage2') >= 0 || str.indexOf('stage 2') >= 0 || str.indexOf('2진화') >= 0) return 2;
+    var sm = str.match(/^stage\s*(\d+)$/) || str.match(/^(\d+)\s*(?:진화|단계)$/) || str.match(/^(\d+)$/);
+    if (sm) {
+      var n = parseInt(sm[1], 10);
+      if (n > 0) return n;
+    }
+    if (str === 'basic' || str === '기본' || str === '0') return 0;
+    if (card.evolvesFrom) return 1;
     return 0;
   }
   function isBasicCard(card) { return isMonsterCard(card) && stageOf(card) === 0; }
@@ -197,7 +204,7 @@
   function stageLabel(card) {
     if (!isMonsterCard(card)) return kindOf(card) === 'supporter' ? '서포터' : '아이템';
     var st = stageOf(card);
-    if (st >= 2) return '2진화';
+    if (st >= 2) return st + '진화';
     if (st === 1) return '1진화';
     return '기본';
   }
@@ -209,8 +216,8 @@
     return String((card && card.rarity) || 'C');
   }
 
-  var RARITY_RANK = { C: 1, R: 2, SR: 3, UR: 4 };
-  var EL_ORDER = { fire: 0, water: 1, grass: 2, lightning: 3, colorless: 4 };
+  var RARITY_RANK = { C: 1, R: 2, SR: 3, UR: 4, CROWN: 5 };
+  var EL_ORDER = { fire: 0, water: 1, grass: 2, lightning: 3, dark: 4, psychic: 5, fighting: 6, steel: 7, dragon: 8, fairy: 9, colorless: 10 };
 
   function sortCards(list) {
     return list.slice().sort(function (a, b) {
